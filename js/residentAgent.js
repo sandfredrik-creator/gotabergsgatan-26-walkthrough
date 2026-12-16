@@ -116,7 +116,7 @@ const MINGLE_HUBS = [
   { id: 'kokCenter', wpId: 'kokCenter', x: 4.25, z: -7.45, rx: 0.90, rz: 0.90 },
   { id: 'sov1Center', wpId: 'sov1Center', x: 15.05, z: -3.30, rx: 0.85, rz: 0.65 },
   { id: 'sov2Center', wpId: 'sov2Center', x: 17.42, z: -3.42, rx: 0.48, rz: 0.72 },
-  { id: 'hall', wpId: 'hall', x: 7.70, z: -8.52, rx: 0.95, rz: 0.45 },
+  { id: 'hall', wpId: 'hall', x: 8.20, z: -8.25, rx: 1.05, rz: 0.62 },
 ];
 
 function createSpeechBubble() {

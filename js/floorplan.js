@@ -503,9 +503,7 @@ export const FIXTURES = [
   { id: 'kok-k', type: 'fridge', x: 5.61, z: -9.48, w: 0.60, d: 0.60, h: 2.08, label: 'K' },
   { id: 'kok-f', type: 'freezer', x: 5.61, z: -8.88, w: 0.60, d: 0.60, h: 2.08, label: 'F' },
 
-  // --- HALL: G, G wardrobes + coat niche ---
-  { id: 'hall-g1', type: 'wardrobe', x: 8.00, z: -7.92, w: 0.60, d: 0.60, h: 2.35, label: 'G', doorFace: '-Z' },
-  { id: 'hall-g2', type: 'wardrobe', x: 8.60, z: -7.92, w: 0.60, d: 0.60, h: 2.35, label: 'G', doorFace: '-Z' },
+  // --- HALL: coat niche ---
   { id: 'hall-niche', type: 'coat_rack', x: 9.69, z: -7.32, w: 0.60, d: 0.42, h: 2.00, label: '' },
 
   // --- WC (Guest half-bath) ---

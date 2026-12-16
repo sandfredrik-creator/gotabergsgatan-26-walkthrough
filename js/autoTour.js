@@ -12,9 +12,9 @@ const TOUR_STEPS = [
   },
   { id: 'hall-n', x: 7.02, z: -8.35 },
   {
-    id: 'hall-wardrobes',
+    id: 'hall-center',
     x: 8.45,
-    z: -8.68,
+    z: -8.52,
     stop: { duration: 2.8, baseYaw: Math.PI * 0.72, sweepYaw: 0.45, pitchTilt: 0.02 },
   },
   { id: 'hall-kok', x: 6.28, z: -6.50, doorId: 'door-kok-hall' },
@@ -142,14 +142,6 @@ export class AutoTour {
             lookPitch: 0.08,
           });
         }
-      } else if (roomId === 'hall' && (cab.id === 'hall-g1' || cab.id === 'hall-g2')) {
-        list.push({
-          key: `cab-${cab.id}`,
-          obj: cab,
-          inspectPos: { x: cab.worldCenter.x, z: -8.72 },
-          lookYaw: Math.PI,
-          lookPitch: -0.05,
-        });
       } else if (roomId === 'passage' && cab.id.startsWith('pas-')) {
         list.push({
           key: `cab-${cab.id}`,
