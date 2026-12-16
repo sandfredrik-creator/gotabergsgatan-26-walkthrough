@@ -1,47 +1,61 @@
 import * as THREE from 'three';
 import { createFurnitureMesh, getCatalogItem } from './mioCatalog.js';
 
-const STORAGE_KEY = 'apartment_mio_furniture_v3';
+const STORAGE_KEY = 'apartment_mio_furniture_v4';
+const PREV_V3_STORAGE_KEY = 'apartment_mio_furniture_v3';
 const PREV_163_STORAGE_KEY = 'apartment_mio_furniture_v2';
 const LEGACY_STORAGE_KEY = 'apartment_mio_furniture_v1';
 const SCALE_FROM_163 = 0.99385;
 const LEGACY_SCALE = 1.294;
 
-// Tasteful Mio starter layout fitted cleanly to the 161 m² floorplan (with angled SE open fireplace!)
+// Default apartment furniture layout fitted cleanly to the 161 m² floorplan
 export const STARTER_LAYOUT = [
-  // VARDAGSRUM / ALLRUM (West) — Lounge area (45° corner stove in SE, Nevada right-divan facing TV)
-  { catalogId: 'braid-rug-250', x: 3.12, z: -2.53, rotationDeg: 90, finishIndex: 0 },
-  { catalogId: 'nevada-divan-right', x: 3.02, z: -3.82, rotationDeg: 0, finishIndex: 1 },
-  { catalogId: 'bianca-coffee-round', x: 3.32, z: -2.23, rotationDeg: 0, finishIndex: 0 },
-  { catalogId: 'timeout-chair', x: 5.40, z: -2.53, rotationDeg: -130, finishIndex: 0 },
+  // VARDAGSRUM / ALLRUM (West) — Lounge area (Nevada 3-seat divan, wall TV, rug, lamps & plants)
+  { catalogId: 'braid-rug-250', x: 3.35, z: -2.55, rotationDeg: 90, finishIndex: 0 },
+  { catalogId: 'nevada-divan-right', x: 3.15, z: -3.82, rotationDeg: 0, finishIndex: 1 },
+  { catalogId: 'bianca-coffee-round', x: 3.50, z: -2.18, rotationDeg: 0, finishIndex: 0 },
+  { catalogId: 'timeout-chair', x: 5.48, z: -2.55, rotationDeg: -130, finishIndex: 0 },
   { catalogId: 'tino-tv', x: 3.62, z: -0.24, rotationDeg: 180, finishIndex: 0 },
   { catalogId: 'tv-65-wall', x: 3.62, z: -0.07, rotationDeg: 180, finishIndex: 0 },
-  { catalogId: 'pot-olive', x: 0.55, z: -0.55, rotationDeg: 0, finishIndex: 0 },
+  { catalogId: 'ikea-skaftet-arc', x: 1.38, z: -4.65, rotationDeg: -35, finishIndex: 0, isOn: true },
+  { catalogId: 'mio-atelier-pendant', x: 3.35, z: -2.45, rotationDeg: 0, finishIndex: 0, isOn: true },
+  { catalogId: 'ikea-fado-table', x: 0.65, z: -3.15, rotationDeg: 0, finishIndex: 0, isOn: true },
+  { catalogId: 'pot-olive', x: 0.58, z: -0.58, rotationDeg: 0, finishIndex: 0 },
+  { catalogId: 'fejka-monstera-ikea', x: 0.62, z: -5.05, rotationDeg: 0, finishIndex: 0 },
 
-  // VARDAGSRUM / ALLRUM (East) — Grand Dining Room
-  { catalogId: 'fermo-rug-160', x: 10.38, z: -3.18, rotationDeg: 90, finishIndex: 0, customW: 2.60, customD: 3.40 },
-  { catalogId: 'wilma-dining-6', x: 10.38, z: -3.18, rotationDeg: 0, finishIndex: 0 },
-  { catalogId: 'wilma-sideboard', x: 10.38, z: -0.28, rotationDeg: 180, finishIndex: 0 },
-  { catalogId: 'pot-ficus', x: 12.26, z: -0.52, rotationDeg: 0, finishIndex: 0 },
+  // VARDAGSRUM / ALLRUM (East, paneled walls) — 6-seat Dining Room, rug, chandelier, sideboard, lamp & plant
+  { catalogId: 'fermo-rug-160', x: 10.38, z: -3.22, rotationDeg: 90, finishIndex: 0, customW: 2.80, customD: 3.40 },
+  { catalogId: 'wilma-dining-6', x: 10.38, z: -3.22, rotationDeg: 0, finishIndex: 0 },
+  { catalogId: 'mio-chloe-pendant', x: 10.38, z: -3.22, rotationDeg: 0, finishIndex: 0, isOn: true },
+  { catalogId: 'wilma-sideboard', x: 10.38, z: -0.24, rotationDeg: 180, finishIndex: 0 },
+  { catalogId: 'mio-vega-table', x: 9.85, z: -0.24, rotationDeg: 0, finishIndex: 0, isOn: true },
+  { catalogId: 'pot-ficus', x: 12.30, z: -0.50, rotationDeg: 0, finishIndex: 0 },
 
-  // KÖK — Breakfast nook
-  { catalogId: 'wilma-round-112', x: 1.74, z: -7.15, rotationDeg: 0, finishIndex: 0 },
-  { catalogId: 'wilma-chair', x: 0.90, z: -7.15, rotationDeg: -90, finishIndex: 0 },
-  { catalogId: 'wilma-chair', x: 2.58, z: -7.15, rotationDeg: 90, finishIndex: 0 },
+  // KÖK — Smaller dining table for 4 persons, pendant lamp & plant
+  { catalogId: 'wilma-table-145', x: 1.55, z: -7.15, rotationDeg: 0, finishIndex: 0 },
+  { catalogId: 'wilma-chair', x: 1.15, z: -7.82, rotationDeg: 0, finishIndex: 0 },
+  { catalogId: 'wilma-chair', x: 1.95, z: -7.82, rotationDeg: 0, finishIndex: 0 },
+  { catalogId: 'wilma-chair', x: 1.15, z: -6.48, rotationDeg: 180, finishIndex: 0 },
+  { catalogId: 'wilma-chair', x: 1.95, z: -6.48, rotationDeg: 180, finishIndex: 0 },
+  { catalogId: 'ikea-skurup-pendant', x: 1.55, z: -7.15, rotationDeg: 0, finishIndex: 0, isOn: true },
+  { catalogId: 'fejka-monstera-ikea', x: 0.52, z: -6.22, rotationDeg: 0, finishIndex: 0 },
 
-  // SOVRUM (West) — Master Bedroom + Working Desk
-  { catalogId: 'newyork-bed-180', x: 15.25, z: -5.44, rotationDeg: 0, finishIndex: 0 },
-  { catalogId: 'olivia-rug-round', x: 15.25, z: -4.12, rotationDeg: 0, finishIndex: 0 },
-  { catalogId: 'linne-desk-140', x: 13.42, z: -3.72, rotationDeg: 90, finishIndex: 0 },
+  // SOVRUM (West, large bedroom) — Twin/double bed against lower wall, rug, dresser, lamps & plant
+  { catalogId: 'sandhamn-bed-160', x: 15.66, z: -3.34, rotationDeg: 180, finishIndex: 0 },
+  { catalogId: 'olivia-rug-round', x: 15.20, z: -5.00, rotationDeg: 0, finishIndex: 0 },
+  { catalogId: 'malm-dresser-ikea', x: 13.30, z: -4.45, rotationDeg: 90, finishIndex: 1 },
+  { catalogId: 'mio-grace-floor', x: 16.20, z: -5.95, rotationDeg: 0, finishIndex: 0, isOn: true },
+  { catalogId: 'ikea-vindkast-pendant', x: 15.10, z: -4.60, rotationDeg: 0, finishIndex: 0, isOn: true },
+  { catalogId: 'pot-olive', x: 13.45, z: -5.95, rotationDeg: 0, finishIndex: 0 },
 
-  // SOVRUM (East) — Guest / Single Bedroom
-  { catalogId: 'sense-bed-120', x: 17.82, z: -5.46, rotationDeg: 0, finishIndex: 0 },
-
-  // IKEA & Mio Lighting (Ceiling Pendants & Standing Floor Lamps)
-  { catalogId: 'mio-chloe-pendant', x: 10.38, z: -3.18, rotationDeg: 0, finishIndex: 0, isOn: true },
-  { catalogId: 'ikea-skaftet-arc', x: 1.48, z: -4.85, rotationDeg: -35, finishIndex: 0, isOn: true },
-  { catalogId: 'ikea-skurup-pendant', x: 3.10, z: -7.92, rotationDeg: 0, finishIndex: 0, isOn: true },
-  { catalogId: 'mio-grace-floor', x: 16.05, z: -2.95, rotationDeg: 0, finishIndex: 0, isOn: true },
+  // SOVRUM (East, small bedroom) — Home office with desk, chair, bookshelf, rug, desk lamp, pendant & plant
+  { catalogId: 'alex-desk-ikea', x: 17.88, z: -5.85, rotationDeg: 180, finishIndex: 1 },
+  { catalogId: 'odger-chair-ikea', x: 17.88, z: -5.18, rotationDeg: 180, finishIndex: 0 },
+  { catalogId: 'kallax-4x4-ikea', x: 16.90, z: -4.65, rotationDeg: 90, finishIndex: 1 },
+  { catalogId: 'olivia-rug-round', x: 17.82, z: -4.95, rotationDeg: 0, finishIndex: 1, customW: 1.50, customD: 1.50 },
+  { catalogId: 'ikea-tarnaby-lamp', x: 18.38, z: -5.85, rotationDeg: 0, finishIndex: 0, isOn: true },
+  { catalogId: 'ikea-vindkast-pendant', x: 17.84, z: -4.77, rotationDeg: 0, finishIndex: 0, isOn: true },
+  { catalogId: 'fejka-monstera-ikea', x: 18.62, z: -3.65, rotationDeg: 0, finishIndex: 0 },
 ];
 
 export class FurnitureManager {
@@ -304,27 +318,16 @@ export class FurnitureManager {
 
   loadFromStorage() {
     try {
-      let raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) {
-        const prev163 = localStorage.getItem(PREV_163_STORAGE_KEY);
-        const legacyRaw = prev163 || localStorage.getItem(LEGACY_STORAGE_KEY);
-        const factor = prev163 ? SCALE_FROM_163 : LEGACY_SCALE;
-        if (legacyRaw) {
-          const parsedLegacy = JSON.parse(legacyRaw);
-          if (Array.isArray(parsedLegacy)) {
-            this.items = this.hydrateItems(
-              parsedLegacy.map((entry) => ({
-                ...entry,
-                x: (Number(entry.x) || 0) * factor,
-                z: (Number(entry.z) || 0) * factor,
-              }))
-            );
-            this.saveToStorage();
-            this.rebuild3D();
-            return;
-          }
-        }
-        this.items = [];
+        // First startup on v4: load default furniture layout cleanly
+        this.items = STARTER_LAYOUT.map((entry) => ({
+          uid: this.makeUid(),
+          customW: null,
+          customD: null,
+          ...entry,
+        }));
+        this.saveToStorage();
         this.rebuild3D();
         return;
       }

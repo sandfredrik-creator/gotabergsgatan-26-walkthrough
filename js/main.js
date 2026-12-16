@@ -391,7 +391,7 @@ btnAllLamps.addEventListener('click', toggleAllLamps);
 lightingSelectorEl.querySelectorAll('.seg-btn').forEach((btn) => {
   btn.addEventListener('click', () => setLightingMode(btn.dataset.light));
 });
-setLightingMode('day');
+setLightingMode('evening');
 
 // --- Mio Furniture Manager & Random Music Video TV Player ---
 const tvPlayer = new TvMusicVideoPlayer();
@@ -598,6 +598,7 @@ autoTour.onStateChange = (active) => {
   else controller.resolveCollisions();
 };
 btnAutoTour.addEventListener('click', () => autoTour.toggle());
+autoTour.start();
 
 // --- Minimap ---
 const minimap = new Minimap(minimapCanvas, (room) => {
