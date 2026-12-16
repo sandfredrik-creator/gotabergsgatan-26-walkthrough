@@ -46,6 +46,7 @@ const spotDimmerValEl = document.getElementById('spot-dimmer-val');
 const btnAllLamps = document.getElementById('btn-all-lamps');
 const btnPointerLock = document.getElementById('btn-pointer-lock');
 const ipadBadgeEl = document.getElementById('ipad-badge');
+const flashlightPillEl = document.getElementById('flashlight-pill');
 const touchControlsEl = document.getElementById('touch-controls');
 const touchJoystickEl = document.getElementById('touch-joystick');
 const touchKnobEl = document.getElementById('touch-joystick-knob');
@@ -134,6 +135,87 @@ scene.environmentIntensity = 0.78;
 
 const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.08, 180);
 camera.position.set(7.02, EYE_HEIGHT, -10.80);
+scene.add(camera);
+
+// --- Player Flashlight (active in Night mode when all lights & lamps are off) ---
+const flashlightOrigin = new THREE.Vector3(0.15, -0.17, -0.10);
+const flashlightTargetPos = new THREE.Vector3(0, -0.02, -5.0);
+
+const flashlightSpot = new THREE.SpotLight(0xfff1d6, 14, 18, Math.PI / 6.2, 0.62, 1.45);
+flashlightSpot.position.copy(flashlightOrigin);
+flashlightSpot.target.position.copy(flashlightTargetPos);
+flashlightSpot.castShadow = true;
+flashlightSpot.shadow.mapSize.set(1024, 1024);
+flashlightSpot.shadow.camera.near = 0.25;
+flashlightSpot.shadow.camera.far = 18;
+flashlightSpot.shadow.bias = -0.0005;
+flashlightSpot.shadow.normalBias = 0.018;
+flashlightSpot.shadow.radius = 2.0;
+flashlightSpot.visible = false;
+camera.add(flashlightSpot);
+camera.add(flashlightSpot.target);
+
+const flashlightSpill = new THREE.SpotLight(0xffe8c2, 2.4, 10, Math.PI / 3.2, 0.9, 1.8);
+flashlightSpill.position.copy(flashlightOrigin);
+flashlightSpill.target.position.copy(flashlightTargetPos);
+flashlightSpill.castShadow = false;
+flashlightSpill.visible = false;
+camera.add(flashlightSpill);
+
+const beamLen = 3.2;
+const beamRadius = Math.tan(Math.PI / 6.2) * beamLen;
+const beamGeo = new THREE.ConeGeometry(beamRadius, beamLen, 36, 1, true);
+beamGeo.translate(0, -beamLen / 2, 0);
+beamGeo.rotateX(-Math.PI / 2);
+const beamMat = new THREE.ShaderMaterial({
+  uniforms: {
+    uLength: { value: beamLen },
+    uColor: { value: new THREE.Color(0xfff0cc) },
+    uOpacity: { value: 0.085 },
+  },
+  vertexShader: `
+    varying float vAlong;
+    varying vec3 vNormalView;
+    varying vec3 vViewPos;
+    uniform float uLength;
+    void main() {
+      vAlong = clamp(position.z / uLength, 0.0, 1.0);
+      vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+      vViewPos = -mvPos.xyz;
+      vNormalView = normalize(normalMatrix * normal);
+      gl_Position = projectionMatrix * mvPos;
+    }
+  `,
+  fragmentShader: `
+    varying float vAlong;
+    varying vec3 vNormalView;
+    varying vec3 vViewPos;
+    uniform vec3 uColor;
+    uniform float uOpacity;
+    void main() {
+      vec3 n = normalize(vNormalView);
+      vec3 v = normalize(vViewPos);
+      float edge = pow(abs(dot(n, v)), 1.75);
+      float fadeIn = smoothstep(0.04, 0.18, vAlong);
+      float fadeOut = pow(1.0 - vAlong, 1.85);
+      float alpha = uOpacity * edge * fadeIn * fadeOut;
+      gl_FragColor = vec4(uColor, alpha);
+    }
+  `,
+  transparent: true,
+  depthWrite: false,
+  depthTest: true,
+  side: THREE.DoubleSide,
+  blending: THREE.AdditiveBlending,
+});
+const flashlightBeamMesh = new THREE.Mesh(beamGeo, beamMat);
+flashlightBeamMesh.position.copy(flashlightOrigin);
+const beamDir = flashlightTargetPos.clone().sub(flashlightOrigin).normalize();
+flashlightBeamMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), beamDir);
+flashlightBeamMesh.renderOrder = 2;
+flashlightBeamMesh.frustumCulled = false;
+flashlightBeamMesh.visible = false;
+camera.add(flashlightBeamMesh);
 
 // --- Photorealistic Architectural Daylight & Fill Lighting ---
 const hemiLight = new THREE.HemisphereLight(0xeef6ff, 0x8f7c66, 0.42);
@@ -293,6 +375,12 @@ function applyApartmentLights() {
       }
     }
   }
+
+  const flashlightOn = currentLightingMode === 'night' && !anyOn;
+  flashlightSpot.visible = flashlightOn;
+  flashlightSpill.visible = flashlightOn;
+  flashlightBeamMesh.visible = flashlightOn;
+  if (flashlightPillEl) flashlightPillEl.classList.toggle('hidden', !flashlightOn);
 
   const pct = Math.round(spotDimmerLevel * 100);
   spotDimmerInput.value = String(pct);

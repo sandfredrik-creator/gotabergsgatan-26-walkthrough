@@ -628,15 +628,6 @@ export class DogAgent {
     this.progressRefX = this.pos.x;
     this.progressRefZ = this.pos.z;
     this.stuckCount = 0;
-
-    // Occasional bark & closed-door begging timers
-    this.barkCooldown = 10 + ((styleIndex * 5.7) % 16) + Math.random() * 10;
-    this.doorCallCooldown = 0;
-    this.isWaitingDoor = false;
-    this.isHowling = false;
-    this.blockedDoorsMap = new Map();
-    this.onBark = null;
-    this.onHowl = null;
   }
 
   update(dt, playerPos, avoidCtx = null) {

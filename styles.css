@@ -107,6 +107,16 @@ html, body {
   backdrop-filter: blur(10px);
 }
 
+.scale-pill.flashlight-pill {
+  background: rgba(45, 34, 14, 0.85);
+  border-color: rgba(255, 214, 120, 0.65);
+  color: #ffe8a3;
+}
+
+.scale-pill.flashlight-pill.hidden {
+  display: none;
+}
+
 .toggles-row {
   display: flex;
   flex-wrap: wrap;
