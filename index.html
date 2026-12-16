@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>3D Apartment Walkthrough — Plan 1:100</title>
   <link rel="stylesheet" href="styles.css" />
   <script type="importmap">
@@ -26,6 +26,7 @@
       <div class="badge-row">
         <span class="room-pill" id="room-name">ENTRÉ</span>
         <span class="scale-pill">Area: 161 m&sup2; &middot; Ceiling: 3.50 m &middot; Module: 60 cm &middot; Eye: 1.65 m</span>
+        <span id="ipad-badge" class="scale-pill hidden">iPad Touch Controls</span>
       </div>
       <div class="toggles-row">
         <button id="btn-furnish-2d" class="hud-btn primary" title="Open 2D Mio &amp; IKEA Furniture Planner (F)">Furnish (2D)</button>
@@ -86,21 +87,35 @@
     <footer id="controls-bar">
       <span><kbd>&uarr;</kbd><kbd>&darr;</kbd> Walk</span>
       <span><kbd>&larr;</kbd><kbd>&rarr;</kbd> Turn</span>
-      <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move/Strafe</span>
+      <span><kbd>W</kbd><kbd>A</kbd><kbd>D</kbd><kbd>X</kbd> Move/Strafe</span>
       <span><kbd>Drag</kbd> / <kbd>Click</kbd> Look</span>
+      <span><kbd>E</kbd> Door / Lamp / Cupboard</span>
+      <span><kbd>S</kbd> Sit / Stand</span>
       <span><kbd>F</kbd> Furnish (2D)</span>
       <span><kbd>C</kbd> Shopping List</span>
       <span><kbd>T</kbd> Auto Tour</span>
       <span><kbd>P</kbd> People</span>
       <span><kbd>B</kbd> Dogs</span>
       <span><kbd>U</kbd> Toddlers</span>
-      <span><kbd>E</kbd> Door / Lamp / Sit / Cupboard</span>
-      <span><kbd>H</kbd> All Lamps</span>
       <span><kbd>V</kbd> Sound</span>
+      <span><kbd>H</kbd> All Lamps</span>
       <span><kbd>N</kbd> Lighting</span>
       <span><kbd>K</kbd> Paintings</span>
       <span><kbd>G</kbd> 60cm Grid</span>
     </footer>
+
+    <!-- iPad / Tablet Touch Controls Overlay -->
+    <div id="touch-controls" class="hidden" aria-label="Touch Controls">
+      <div id="touch-joystick" class="touch-joystick" aria-label="Walk Joystick">
+        <div class="touch-joy-ring"></div>
+        <div id="touch-joystick-knob" class="touch-joy-knob"></div>
+        <span class="touch-joy-hint">Walk</span>
+      </div>
+      <div id="touch-actions" class="touch-actions">
+        <button id="touch-btn-sit" class="touch-action-btn" disabled>Sit</button>
+        <button id="touch-btn-interact" class="touch-action-btn primary" disabled>Open / Lamp</button>
+      </div>
+    </div>
 
     <!-- 2D Mio Furniture Planner Overlay -->
     <section id="planner-overlay" class="hidden" aria-label="2D Furniture Planner">

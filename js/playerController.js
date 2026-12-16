@@ -40,6 +40,12 @@ export class PlayerController {
     this.lastMouseX = 0;
     this.lastMouseY = 0;
 
+    // Touch controls state (iPad / tablet)
+    this.touchMove = { forward: 0, right: 0 };
+    this.lookTouchId = null;
+    this.lastTouchX = 0;
+    this.lastTouchY = 0;
+
     this.onArrowModeChange = null;
     this.onInteractPrompt = null;
     this.onStep = null;
@@ -47,6 +53,7 @@ export class PlayerController {
     this.onDoorClosed = null;
     this.onCabinetStateChange = null;
     this.onTvInteract = null;
+    this.onLampInteract = null;
 
     this.seatState = null; // null | { phase: 'sit_down'|'seated'|'stand_up', seat, fromPos, blend }
 
@@ -68,11 +75,19 @@ export class PlayerController {
     this.lastMouseY = null;
   }
 
+  setTouchMove(forward, right) {
+    this.touchMove.forward = THREE.MathUtils.clamp(forward, -1, 1);
+    this.touchMove.right = THREE.MathUtils.clamp(right, -1, 1);
+  }
+
   setEnabled(enabled) {
     this.enabled = enabled;
     if (!enabled) {
       this.exitSeatInstant();
       this.keys.clear();
+      this.touchMove.forward = 0;
+      this.touchMove.right = 0;
+      this.lookTouchId = null;
       this.isDragging = false;
       this.mouseLookActive = false;
       this.domElement.classList.remove('dragging');
@@ -141,7 +156,10 @@ export class PlayerController {
       this.keys.add(e.code);
 
       if (e.code === 'KeyE') {
-        this.toggleNearestInteractable();
+        this.toggleNearestInteract();
+      }
+      if (e.code === 'KeyS') {
+        this.toggleNearestSeat();
       }
       if (e.code === 'Space' && this.seatState && this.seatState.phase !== 'stand_up') {
         this.standUpFromSeat();
@@ -154,9 +172,65 @@ export class PlayerController {
 
     window.addEventListener('blur', () => {
       this.keys.clear();
+      this.touchMove.forward = 0;
+      this.touchMove.right = 0;
+      this.lookTouchId = null;
       this.isDragging = false;
       this.domElement.classList.remove('dragging');
     });
+
+    // Touch-drag to look on iPad / tablets (tracks a dedicated touch ID for multi-touch with joystick)
+    this.domElement.addEventListener(
+      'touchstart',
+      (e) => {
+        if (!this.enabled) return;
+        e.preventDefault();
+        if (this.lookTouchId === null && e.changedTouches.length > 0) {
+          const t = e.changedTouches[0];
+          this.lookTouchId = t.identifier;
+          this.lastTouchX = t.clientX;
+          this.lastTouchY = t.clientY;
+        }
+      },
+      { passive: false }
+    );
+
+    this.domElement.addEventListener(
+      'touchmove',
+      (e) => {
+        if (!this.enabled || this.lookTouchId === null) return;
+        for (const t of e.changedTouches) {
+          if (t.identifier === this.lookTouchId) {
+            e.preventDefault();
+            const dx = t.clientX - this.lastTouchX;
+            const dy = t.clientY - this.lastTouchY;
+            this.lastTouchX = t.clientX;
+            this.lastTouchY = t.clientY;
+            const sensitivity = 0.0038;
+            this.yaw -= dx * sensitivity;
+            this.pitch = THREE.MathUtils.clamp(
+              this.pitch - dy * sensitivity,
+              -Math.PI * 0.44,
+              Math.PI * 0.44
+            );
+            this.applyRotation();
+            break;
+          }
+        }
+      },
+      { passive: false }
+    );
+
+    const endLookTouch = (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === this.lookTouchId) {
+          this.lookTouchId = null;
+          break;
+        }
+      }
+    };
+    this.domElement.addEventListener('touchend', endLookTouch, { passive: true });
+    this.domElement.addEventListener('touchcancel', endLookTouch, { passive: true });
 
     // Click-and-drag look (works anytime without requiring pointer lock)
     this.domElement.addEventListener('mousedown', (e) => {
@@ -210,10 +284,7 @@ export class PlayerController {
     return this.arrowMode;
   }
 
-  getNearestInteractable() {
-    if (this.seatState) {
-      return { kind: 'seated', obj: this.seatState.seat, dist: 0 };
-    }
+  getInteractContext() {
     const px = this.camera.position.x;
     const py = this.camera.position.y;
     const pz = this.camera.position.z;
@@ -223,8 +294,10 @@ export class PlayerController {
     const lookY = Math.sin(this.pitch);
     const lookZ = -Math.cos(this.yaw) * cp;
 
-    let best = null;
-    let bestScore = Infinity;
+    let bestInteract = null;
+    let bestInteractScore = Infinity;
+    let bestSeat = null;
+    let bestSeatScore = Infinity;
 
     const evalCandidate = (kind, obj, tx, ty, tz, maxDist, minDot) => {
       const dx = tx - px;
@@ -236,9 +309,14 @@ export class PlayerController {
       const dot = (dx * lookX + dy * lookY + dz * lookZ) / dist3D;
       if (dot < minDot && dist2D > 0.95) return;
       const score = dist2D - dot * 0.72;
-      if (score < bestScore) {
-        bestScore = score;
-        best = { kind, obj, dist: dist2D };
+      if (kind === 'seat') {
+        if (score < bestSeatScore) {
+          bestSeatScore = score;
+          bestSeat = { kind, obj, dist: dist2D };
+        }
+      } else if (score < bestInteractScore) {
+        bestInteractScore = score;
+        bestInteract = { kind, obj, dist: dist2D };
       }
     };
 
@@ -263,42 +341,64 @@ export class PlayerController {
           evalCandidate('lamp', { item, spec }, item.x, ly, item.z, spec.ceilingMounted ? 2.85 : 2.15, 0.28);
         }
       }
-      const seats = collectFurnitureSeats(items);
-      for (const seat of seats) {
-        const dSeat = Math.hypot(seat.seatPos.x - px, seat.seatPos.z - pz);
-        const dApp = Math.hypot(seat.approachPos.x - px, seat.approachPos.z - pz);
-        if (dSeat <= 1.55 || dApp <= 1.3) {
-          evalCandidate('seat', seat, seat.seatPos.x, 0.75, seat.seatPos.z, 1.65, 0.05);
+      if (!this.seatState) {
+        const seats = collectFurnitureSeats(items);
+        for (const seat of seats) {
+          const dSeat = Math.hypot(seat.seatPos.x - px, seat.seatPos.z - pz);
+          const dApp = Math.hypot(seat.approachPos.x - px, seat.approachPos.z - pz);
+          if (dSeat <= 1.55 || dApp <= 1.3) {
+            evalCandidate('seat', seat, seat.seatPos.x, 0.75, seat.seatPos.z, 1.65, 0.05);
+          }
         }
       }
     }
 
-    return best;
+    const seatTarget = this.seatState
+      ? { kind: 'seated', obj: this.seatState.seat, dist: 0 }
+      : bestSeat;
+
+    return { interactTarget: bestInteract, seatTarget };
   }
 
-  toggleNearestInteractable() {
+  getNearestInteractable() {
+    const { interactTarget, seatTarget } = this.getInteractContext();
+    return interactTarget || seatTarget;
+  }
+
+  toggleNearestInteract() {
+    const { interactTarget } = this.getInteractContext();
+    if (!interactTarget) return;
+
+    if (interactTarget.kind === 'door') {
+      const door = interactTarget.obj;
+      const maxState = door.isPocket ? 1 : 2;
+      door.openState = (door.openState + 1) % (maxState + 1);
+      door.isOpen = door.openState > 0;
+    } else if (interactTarget.kind === 'cabinet') {
+      const cab = interactTarget.obj;
+      cab.openState = cab.openState === 0 ? 1 : 0;
+    } else if (interactTarget.kind === 'tv') {
+      if (this.onTvInteract) this.onTvInteract(interactTarget.obj);
+    } else if (interactTarget.kind === 'lamp') {
+      if (this.onLampInteract) this.onLampInteract(interactTarget.obj);
+    }
+  }
+
+  toggleNearestSeat() {
     if (this.seatState) {
       if (this.seatState.phase !== 'stand_up') this.standUpFromSeat();
       return;
     }
-    const target = this.getNearestInteractable();
-    if (!target) return;
-
-    if (target.kind === 'door') {
-      const door = target.obj;
-      const maxState = door.isPocket ? 1 : 2;
-      door.openState = (door.openState + 1) % (maxState + 1);
-      door.isOpen = door.openState > 0;
-    } else if (target.kind === 'cabinet') {
-      const cab = target.obj;
-      cab.openState = cab.openState === 0 ? 1 : 0;
-    } else if (target.kind === 'seat') {
-      this.sitInSeat(target.obj);
-    } else if (target.kind === 'tv') {
-      if (this.onTvInteract) this.onTvInteract(target.obj);
-    } else if (target.kind === 'lamp') {
-      if (this.onLampInteract) this.onLampInteract(target.obj);
+    const { seatTarget } = this.getInteractContext();
+    if (seatTarget && seatTarget.kind === 'seat') {
+      this.sitInSeat(seatTarget.obj);
     }
+  }
+
+  toggleNearestInteractable() {
+    const { interactTarget, seatTarget } = this.getInteractContext();
+    if (interactTarget) this.toggleNearestInteract();
+    else if (seatTarget) this.toggleNearestSeat();
   }
 
   update(dt) {
@@ -335,9 +435,9 @@ export class PlayerController {
           this.keys.has('ArrowUp') ||
           this.keys.has('ArrowDown') ||
           this.keys.has('KeyW') ||
-          this.keys.has('KeyS') ||
           this.keys.has('KeyA') ||
-          this.keys.has('KeyD')
+          this.keys.has('KeyD') ||
+          Math.hypot(this.touchMove.forward, this.touchMove.right) > 0.35
         ) {
           this.standUpFromSeat();
         }
@@ -361,12 +461,12 @@ export class PlayerController {
         if (this.keys.has('ArrowRight')) this.yaw -= this.turnSpeed * clampedDt;
       }
 
-      // Forward/backward & strafe movement
-      let moveForward = 0;
-      let moveRight = 0;
+      // Forward/backward & strafe movement (S is dedicated to Sit/Stand; ArrowDown/X or Touch Joystick walks backward)
+      let moveForward = this.touchMove.forward;
+      let moveRight = this.touchMove.right;
 
       if (this.keys.has('ArrowUp') || this.keys.has('KeyW')) moveForward += 1;
-      if (this.keys.has('ArrowDown') || this.keys.has('KeyS')) moveForward -= 1;
+      if (this.keys.has('ArrowDown') || this.keys.has('KeyX')) moveForward -= 1;
 
       if (this.keys.has('KeyD')) moveRight += 1;
       if (this.keys.has('KeyA')) moveRight -= 1;
@@ -379,10 +479,11 @@ export class PlayerController {
       const sprint = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
       const speed = this.walkSpeed * (sprint ? this.sprintMultiplier : 1);
 
-      if (moveForward !== 0 || moveRight !== 0) {
-        const len = Math.hypot(moveForward, moveRight);
-        const nf = moveForward / len;
-        const nr = moveRight / len;
+      if (Math.abs(moveForward) > 0.04 || Math.abs(moveRight) > 0.04) {
+        const mag = Math.hypot(moveForward, moveRight);
+        const clampedMag = Math.min(1, mag);
+        const nf = (moveForward / mag) * clampedMag;
+        const nr = (moveRight / mag) * clampedMag;
 
         const fx = -Math.sin(this.yaw);
         const fz = -Math.cos(this.yaw);
@@ -488,7 +589,7 @@ export class PlayerController {
     }
 
     if (this.onInteractPrompt) {
-      this.onInteractPrompt(this.getNearestInteractable());
+      this.onInteractPrompt(this.getInteractContext());
     }
   }
 

@@ -892,3 +892,142 @@ kbd {
     width: 230px;
   }
 }
+
+/* --- iPad / Touch Controls & Layout --- */
+#scene-canvas,
+#planner-canvas {
+  touch-action: none;
+}
+
+#touch-controls.hidden,
+#ipad-badge.hidden {
+  display: none;
+}
+
+#touch-controls {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 22;
+}
+
+.touch-joystick {
+  position: fixed;
+  left: max(20px, env(safe-area-inset-left));
+  bottom: max(22px, env(safe-area-inset-bottom));
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.45);
+  border: 2px solid rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+}
+
+.touch-joy-ring {
+  position: absolute;
+  inset: 14px;
+  border-radius: 50%;
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+  pointer-events: none;
+}
+
+.touch-joy-knob {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: rgba(248, 250, 252, 0.85);
+  border: 2px solid rgba(56, 132, 224, 0.9);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  transform: translate(0px, 0px);
+  transition: transform 0.04s linear;
+}
+
+.touch-joy-hint {
+  position: absolute;
+  bottom: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: rgba(226, 232, 240, 0.72);
+  pointer-events: none;
+}
+
+.touch-actions {
+  position: fixed;
+  right: max(20px, env(safe-area-inset-right));
+  bottom: max(26px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.touch-action-btn {
+  min-width: 134px;
+  min-height: 48px;
+  padding: 10px 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(17, 24, 39, 0.84);
+  color: #f8fafc;
+  font-size: 14px;
+  font-weight: 600;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: opacity 0.15s ease, transform 0.1s ease, background 0.15s ease;
+}
+
+.touch-action-btn.primary {
+  background: rgba(37, 99, 235, 0.9);
+  border-color: rgba(147, 197, 253, 0.75);
+}
+
+.touch-action-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.touch-action-btn:disabled {
+  opacity: 0.32;
+  background: rgba(17, 24, 39, 0.52);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+body.touch-device #controls-bar,
+body.touch-device #btn-pointer-lock,
+body.touch-device #btn-arrow-mode {
+  display: none;
+}
+
+body.touch-device #minimap-panel {
+  top: max(14px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+  left: auto;
+  bottom: auto;
+  transform: scale(0.76);
+  transform-origin: top right;
+}
+
+body.touch-device #hud-top-left {
+  max-width: calc(100vw - 275px);
+}
+
+body.touch-device .hud-btn,
+body.touch-device .seg-btn,
+body.touch-device .hud-stepper .step-btn {
+  min-height: 34px;
+  padding: 6px 10px;
+  font-size: 12.5px;
+}
+
+body.touch-device #interact-prompt {
+  bottom: 170px;
+}

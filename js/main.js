@@ -45,6 +45,12 @@ const spotDimmerInput = document.getElementById('spot-dimmer');
 const spotDimmerValEl = document.getElementById('spot-dimmer-val');
 const btnAllLamps = document.getElementById('btn-all-lamps');
 const btnPointerLock = document.getElementById('btn-pointer-lock');
+const ipadBadgeEl = document.getElementById('ipad-badge');
+const touchControlsEl = document.getElementById('touch-controls');
+const touchJoystickEl = document.getElementById('touch-joystick');
+const touchKnobEl = document.getElementById('touch-joystick-knob');
+const touchBtnSit = document.getElementById('touch-btn-sit');
+const touchBtnInteract = document.getElementById('touch-btn-interact');
 const btnGrid = document.getElementById('btn-grid');
 const btnPaintings = document.getElementById('btn-paintings');
 const btnSound = document.getElementById('btn-sound');
@@ -424,12 +430,12 @@ controller.onCabinetStateChange = (cab, isOpening) =>
   soundEngine.playDoor(cab.worldCenter.x, cab.worldCenter.z, cab.id.includes('-dr-'), isOpening);
 controller.onTvInteract = () => {
   tvPlayer.pickRandomNextTrack();
-  controller.onInteractPrompt?.(controller.getNearestInteractable());
+  controller.onInteractPrompt?.(controller.getInteractContext());
 };
-controller.onLampInteract = ({ item, spec }) => {
+controller.onLampInteract = ({ item }) => {
   furnitureManager.updateItem(item.uid, { isOn: item.isOn === false });
   soundEngine.playDoorLatch(item.x, item.z);
-  controller.onInteractPrompt?.(controller.getNearestInteractable());
+  controller.onInteractPrompt?.(controller.getInteractContext());
 };
 
 tvPlayer.onBeat = (track, beatIdx, chordHz) => {
@@ -619,12 +625,14 @@ const planner = new Planner2D({
   onExitTo3D: () => {
     controller.setEnabled(true);
     controller.resolveCollisions();
+    if (isTouchDevice) touchControlsEl.classList.remove('hidden');
   },
 });
 
 function openPlanner() {
   autoTour.stop();
   controller.setEnabled(false);
+  touchControlsEl.classList.add('hidden');
   planner.open();
 }
 
@@ -724,39 +732,159 @@ importFileInput.addEventListener('change', async (e) => {
   }
 });
 
+// --- iPad / Touch Device Detection & Virtual Controls ---
+const isIPadDevice =
+  /iPad/i.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1) ||
+  (/Macintosh/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1) ||
+  new URLSearchParams(window.location.search).get('ipad') === '1';
+const isTouchDevice = isIPadDevice || ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0;
+
+if (isTouchDevice) {
+  document.body.classList.add('touch-device');
+  if (isIPadDevice) document.body.classList.add('ipad-mode');
+  touchControlsEl.classList.remove('hidden');
+  ipadBadgeEl.textContent = isIPadDevice ? 'iPad Touch' : 'Touch Controls';
+  ipadBadgeEl.classList.remove('hidden');
+
+  let joyTouchId = null;
+  const maxJoyDist = 42;
+  const updateJoystick = (clientX, clientY) => {
+    const rect = touchJoystickEl.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    let dx = clientX - cx;
+    let dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxJoyDist) {
+      dx = (dx / dist) * maxJoyDist;
+      dy = (dy / dist) * maxJoyDist;
+    }
+    touchKnobEl.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+    controller.setTouchMove(-dy / maxJoyDist, dx / maxJoyDist);
+  };
+  const resetJoystick = () => {
+    joyTouchId = null;
+    touchKnobEl.style.transform = 'translate(0px, 0px)';
+    controller.setTouchMove(0, 0);
+  };
+
+  touchJoystickEl.addEventListener(
+    'touchstart',
+    (e) => {
+      e.preventDefault();
+      if (autoTour.active) autoTour.stop();
+      if (joyTouchId === null && e.changedTouches.length > 0) {
+        const t = e.changedTouches[0];
+        joyTouchId = t.identifier;
+        updateJoystick(t.clientX, t.clientY);
+      }
+    },
+    { passive: false }
+  );
+  touchJoystickEl.addEventListener(
+    'touchmove',
+    (e) => {
+      if (joyTouchId === null) return;
+      for (const t of e.changedTouches) {
+        if (t.identifier === joyTouchId) {
+          e.preventDefault();
+          updateJoystick(t.clientX, t.clientY);
+          break;
+        }
+      }
+    },
+    { passive: false }
+  );
+  const onJoyEnd = (e) => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === joyTouchId) {
+        resetJoystick();
+        break;
+      }
+    }
+  };
+  touchJoystickEl.addEventListener('touchend', onJoyEnd, { passive: true });
+  touchJoystickEl.addEventListener('touchcancel', onJoyEnd, { passive: true });
+
+  touchBtnSit.addEventListener('click', () => controller.toggleNearestSeat());
+  touchBtnInteract.addEventListener('click', () => controller.toggleNearestInteract());
+}
+
 // --- HUD Actions ---
-controller.onInteractPrompt = (target) => {
-  if (!target) {
+function formatInteractText(target) {
+  if (!target) return '';
+  if (target.kind === 'tv') {
+    const tr = tvPlayer.currentTrack;
+    return `TV: &ldquo;${tr.title}&rdquo; (${tr.artist}) &middot; Press <kbd>E</kbd> for next random music video`;
+  }
+  if (target.kind === 'lamp') {
+    const { item, spec } = target.obj;
+    return `Press <kbd>E</kbd> to turn ${item.isOn !== false ? 'off' : 'on'} ${spec.name}`;
+  }
+  if (target.kind === 'cabinet') {
+    const cab = target.obj;
+    return `Press <kbd>E</kbd> to ${cab.openState > 0 ? 'close' : 'open'} ${cab.label}`;
+  }
+  if (target.kind === 'door') {
+    const door = target.obj;
+    if (door.isPocket) return `Press <kbd>E</kbd> to ${door.openState > 0 ? 'close' : 'open'} ${door.label}`;
+    if (door.openState === 0) return `Press <kbd>E</kbd> to open ${door.label} (90&deg;)`;
+    if (door.openState === 1) return `Press <kbd>E</kbd> to open ${door.label} fully (170&deg;)`;
+    return `Press <kbd>E</kbd> to close ${door.label}`;
+  }
+  return '';
+}
+
+controller.onInteractPrompt = (ctx) => {
+  const interactTarget = ctx?.interactTarget || null;
+  const seatTarget = ctx?.seatTarget || null;
+
+  if (isTouchDevice) {
+    if (seatTarget?.kind === 'seated') {
+      touchBtnSit.disabled = false;
+      touchBtnSit.textContent = 'Stand Up';
+    } else if (seatTarget?.kind === 'seat') {
+      touchBtnSit.disabled = false;
+      touchBtnSit.textContent = 'Sit Down';
+    } else {
+      touchBtnSit.disabled = true;
+      touchBtnSit.textContent = 'Sit';
+    }
+
+    if (interactTarget) {
+      touchBtnInteract.disabled = false;
+      if (interactTarget.kind === 'door') {
+        const d = interactTarget.obj;
+        touchBtnInteract.textContent = d.openState === 0 ? 'Open Door' : d.openState === 1 && !d.isPocket ? 'Open 170°' : 'Close Door';
+      } else if (interactTarget.kind === 'cabinet') {
+        touchBtnInteract.textContent = interactTarget.obj.openState > 0 ? 'Close' : 'Open';
+      } else if (interactTarget.kind === 'lamp') {
+        touchBtnInteract.textContent = interactTarget.obj.item.isOn !== false ? 'Lamp Off' : 'Lamp On';
+      } else if (interactTarget.kind === 'tv') {
+        touchBtnInteract.textContent = 'Next TV';
+      }
+    } else {
+      touchBtnInteract.disabled = true;
+      touchBtnInteract.textContent = 'Open / Lamp';
+    }
+  }
+
+  const parts = [];
+  if (interactTarget) {
+    parts.push(formatInteractText(interactTarget));
+  }
+  if (seatTarget?.kind === 'seated') {
+    parts.push(`Seated in ${seatTarget.obj.label} &middot; Press <kbd>S</kbd>, <kbd>Space</kbd>, or move to stand up`);
+  } else if (seatTarget?.kind === 'seat') {
+    parts.push(`Press <kbd>S</kbd> to sit in ${seatTarget.obj.label}`);
+  }
+
+  if (parts.length === 0 || isTouchDevice) {
     interactPromptEl.classList.add('hidden');
     return;
   }
-  let text = '';
-  if (target.kind === 'seated') {
-    text = `Seated in ${target.obj.label} &middot; Look around &middot; Press <kbd>E</kbd> or move to stand up`;
-  } else if (target.kind === 'seat') {
-    text = `Press <kbd>E</kbd> to sit in ${target.obj.label}`;
-  } else if (target.kind === 'tv') {
-    const tr = tvPlayer.currentTrack;
-    text = `TV: &ldquo;${tr.title}&rdquo; (${tr.artist}) &middot; Press <kbd>E</kbd> for next random music video`;
-  } else if (target.kind === 'lamp') {
-    const { item, spec } = target.obj;
-    text = `Press <kbd>E</kbd> to turn ${item.isOn !== false ? 'off' : 'on'} ${spec.name}`;
-  } else if (target.kind === 'cabinet') {
-    const cab = target.obj;
-    text = `Press <kbd>E</kbd> to ${cab.openState > 0 ? 'close' : 'open'} ${cab.label}`;
-  } else if (target.kind === 'door') {
-    const door = target.obj;
-    if (door.isPocket) {
-      text = `Press <kbd>E</kbd> to ${door.openState > 0 ? 'close' : 'open'} ${door.label}`;
-    } else if (door.openState === 0) {
-      text = `Press <kbd>E</kbd> to open ${door.label} (90&deg;)`;
-    } else if (door.openState === 1) {
-      text = `Press <kbd>E</kbd> to open ${door.label} fully (170&deg;)`;
-    } else {
-      text = `Press <kbd>E</kbd> to close ${door.label}`;
-    }
-  }
-  interactPromptEl.innerHTML = text;
+  interactPromptEl.innerHTML = parts.join(' &nbsp;|&nbsp; ');
   interactPromptEl.classList.remove('hidden');
 };
 
@@ -844,6 +972,13 @@ btnReset.addEventListener('click', () => {
 canvas.addEventListener('mousedown', () => {
   if (autoTour.active) autoTour.stop();
 });
+canvas.addEventListener(
+  'touchstart',
+  () => {
+    if (autoTour.active) autoTour.stop();
+  },
+  { passive: true }
+);
 
 window.addEventListener('keydown', (e) => {
   if (document.activeElement?.tagName === 'INPUT') return;
@@ -866,7 +1001,7 @@ window.addEventListener('keydown', (e) => {
     autoTour.toggle();
     return;
   }
-  if (autoTour.active && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) {
+  if (autoTour.active && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyD', 'KeyX'].includes(e.code)) {
     autoTour.stop();
   }
   if (e.code === 'Escape' && autoTour.active) {

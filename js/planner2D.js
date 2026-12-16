@@ -698,15 +698,12 @@ export class Planner2D {
       this.render();
     });
 
-    this.canvas.addEventListener('mousedown', (e) => {
-      const [sx, sy] = getCanvasPos(e);
+    const beginDrag = (sx, sy, isPanBtn = false) => {
       const [wx, wz] = this.screenToWorld(sx, sy);
-
-      if (e.button === 1 || e.button === 2) {
+      if (isPanBtn) {
         this.dragState = { mode: 'pan', startX: sx, startY: sy, origPanX: this.panX, origPanY: this.panY };
         return;
       }
-
       const hit = this.hitTestItem(wx, wz);
       if (hit) {
         this.selectedUid = hit.item.uid;
@@ -728,11 +725,10 @@ export class Planner2D {
       }
       this.updateInspector();
       this.render();
-    });
+    };
 
-    window.addEventListener('mousemove', (e) => {
+    const moveDrag = (sx, sy, freeSnap = false) => {
       if (!this.isOpen || !this.dragState) return;
-      const [sx, sy] = getCanvasPos(e);
       const [wx, wz] = this.screenToWorld(sx, sy);
 
       if (this.dragState.mode === 'pan') {
@@ -751,7 +747,7 @@ export class Planner2D {
         const rawX = wx + this.dragState.offsetX;
         const rawZ = wz + this.dragState.offsetZ;
         const { w: iw, d: id } = this.getItemSize(item, spec);
-        if (e.altKey) {
+        if (freeSnap) {
           this.furnitureManager.updateItem(item.uid, { x: rawX, z: rawZ });
         } else {
           const [nx, nz, autoRot] = this.snapPosition(rawX, rawZ, spec, item.rotationDeg, iw, id);
@@ -764,7 +760,7 @@ export class Planner2D {
       } else if (this.dragState.mode === 'rotate') {
         const angleRad = Math.atan2(wx - item.x, -(wz - item.z));
         let deg = (angleRad * 180) / Math.PI;
-        if (!e.altKey) {
+        if (!freeSnap) {
           const step = this.snapMode === 'grid60' ? 90 : 15;
           deg = Math.round(deg / step) * step;
         } else {
@@ -790,11 +786,101 @@ export class Planner2D {
         this.updateInspector();
         this.render();
       }
+    };
+
+    this.canvas.addEventListener('mousedown', (e) => {
+      const [sx, sy] = getCanvasPos(e);
+      beginDrag(sx, sy, e.button === 1 || e.button === 2);
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!this.isOpen || !this.dragState) return;
+      const [sx, sy] = getCanvasPos(e);
+      moveDrag(sx, sy, e.altKey);
     });
 
     window.addEventListener('mouseup', () => {
       this.dragState = null;
     });
+
+    // Touch controls for 2D planner on iPad (1-finger drag/pan/select, double-tap floor, 2-finger pinch-zoom)
+    let pinchState = null;
+    let lastTapTime = 0;
+    let lastTapPos = [0, 0];
+    this.canvas.addEventListener(
+      'touchstart',
+      (e) => {
+        if (!this.isOpen) return;
+        e.preventDefault();
+        if (e.touches.length === 2) {
+          this.dragState = null;
+          const [x1, y1] = getCanvasPos(e.touches[0]);
+          const [x2, y2] = getCanvasPos(e.touches[1]);
+          const midX = (x1 + x2) / 2;
+          const midY = (y1 + y2) / 2;
+          const [wx, wz] = this.screenToWorld(midX, midY);
+          pinchState = {
+            dist: Math.max(10, Math.hypot(x2 - x1, y2 - y1)),
+            origZoom: this.zoom,
+            wx,
+            wz,
+          };
+          return;
+        }
+        if (e.touches.length === 1) {
+          pinchState = null;
+          const [sx, sy] = getCanvasPos(e.touches[0]);
+          const now = performance.now();
+          if (now - lastTapTime < 320 && Math.hypot(sx - lastTapPos[0], sy - lastTapPos[1]) < 28) {
+            const [wx, wz] = this.screenToWorld(sx, sy);
+            const hit = this.hitTestItem(wx, wz);
+            if (!hit && this.onMovePlayer) {
+              this.onMovePlayer(wx, wz);
+              this.render();
+              lastTapTime = 0;
+              return;
+            }
+          }
+          lastTapTime = now;
+          lastTapPos = [sx, sy];
+          beginDrag(sx, sy, false);
+        }
+      },
+      { passive: false }
+    );
+
+    this.canvas.addEventListener(
+      'touchmove',
+      (e) => {
+        if (!this.isOpen) return;
+        e.preventDefault();
+        if (e.touches.length === 2 && pinchState) {
+          const [x1, y1] = getCanvasPos(e.touches[0]);
+          const [x2, y2] = getCanvasPos(e.touches[1]);
+          const midX = (x1 + x2) / 2;
+          const midY = (y1 + y2) / 2;
+          const curDist = Math.max(10, Math.hypot(x2 - x1, y2 - y1));
+          this.zoom = Math.max(0.6, Math.min(4.5, pinchState.origZoom * (curDist / pinchState.dist)));
+          const newScale = this.getScale();
+          this.panX = midX - (pinchState.wx - this.bbox.minX) * newScale;
+          this.panY = midY - (pinchState.wz - this.bbox.minZ) * newScale;
+          this.render();
+          return;
+        }
+        if (e.touches.length === 1 && this.dragState) {
+          const [sx, sy] = getCanvasPos(e.touches[0]);
+          moveDrag(sx, sy, false);
+        }
+      },
+      { passive: false }
+    );
+
+    const endTouch = () => {
+      pinchState = null;
+      this.dragState = null;
+    };
+    this.canvas.addEventListener('touchend', endTouch, { passive: true });
+    this.canvas.addEventListener('touchcancel', endTouch, { passive: true });
 
     this.canvas.addEventListener('dblclick', (e) => {
       const [sx, sy] = getCanvasPos(e);
