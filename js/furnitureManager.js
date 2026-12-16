@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createFurnitureMesh, getCatalogItem } from './mioCatalog.js';
 
-const STORAGE_KEY = 'apartment_mio_furniture_v4';
+const STORAGE_KEY = 'apartment_mio_furniture_v5';
 const PREV_V3_STORAGE_KEY = 'apartment_mio_furniture_v3';
 const PREV_163_STORAGE_KEY = 'apartment_mio_furniture_v2';
 const LEGACY_STORAGE_KEY = 'apartment_mio_furniture_v1';
@@ -14,7 +14,6 @@ export const STARTER_LAYOUT = [
   { catalogId: 'braid-rug-250', x: 3.35, z: -2.55, rotationDeg: 90, finishIndex: 0 },
   { catalogId: 'nevada-divan-right', x: 3.15, z: -3.82, rotationDeg: 0, finishIndex: 1 },
   { catalogId: 'bianca-coffee-round', x: 3.50, z: -2.18, rotationDeg: 0, finishIndex: 0 },
-  { catalogId: 'timeout-chair', x: 5.48, z: -2.55, rotationDeg: -130, finishIndex: 0 },
   { catalogId: 'tino-tv', x: 3.62, z: -0.24, rotationDeg: 180, finishIndex: 0 },
   { catalogId: 'tv-65-wall', x: 3.62, z: -0.07, rotationDeg: 180, finishIndex: 0 },
   { catalogId: 'ikea-skaftet-arc', x: 1.38, z: -4.65, rotationDeg: -35, finishIndex: 0, isOn: true },
@@ -23,12 +22,13 @@ export const STARTER_LAYOUT = [
   { catalogId: 'pot-olive', x: 0.58, z: -0.58, rotationDeg: 0, finishIndex: 0 },
   { catalogId: 'fejka-monstera-ikea', x: 0.62, z: -5.05, rotationDeg: 0, finishIndex: 0 },
 
-  // VARDAGSRUM / ALLRUM (East, paneled walls) — 6-seat Dining Room, rug, chandelier, sideboard, lamp & plant
-  { catalogId: 'fermo-rug-160', x: 10.38, z: -3.22, rotationDeg: 90, finishIndex: 0, customW: 2.80, customD: 3.40 },
-  { catalogId: 'wilma-dining-6', x: 10.38, z: -3.22, rotationDeg: 0, finishIndex: 0 },
-  { catalogId: 'mio-chloe-pendant', x: 10.38, z: -3.22, rotationDeg: 0, finishIndex: 0, isOn: true },
-  { catalogId: 'wilma-sideboard', x: 10.38, z: -0.24, rotationDeg: 180, finishIndex: 0 },
-  { catalogId: 'mio-vega-table', x: 9.85, z: -0.24, rotationDeg: 0, finishIndex: 0, isOn: true },
+  // VARDAGSRUM / ALLRUM (East, paneled walls) — 6-seat Dining Room, rug, chandelier, sideboard, reading corner, lamp & plant
+  { catalogId: 'fermo-rug-160', x: 10.30, z: -3.22, rotationDeg: 0, finishIndex: 0, customW: 2.80, customD: 3.40 },
+  { catalogId: 'wilma-dining-6', x: 10.30, z: -3.22, rotationDeg: 90, finishIndex: 0 },
+  { catalogId: 'mio-chloe-pendant', x: 10.30, z: -3.22, rotationDeg: 0, finishIndex: 0, isOn: true },
+  { catalogId: 'timeout-chair', x: 11.72, z: -6.55, rotationDeg: 50, finishIndex: 0 },
+  { catalogId: 'wilma-sideboard', x: 10.30, z: -0.24, rotationDeg: 180, finishIndex: 0 },
+  { catalogId: 'mio-vega-table', x: 9.77, z: -0.24, rotationDeg: 0, finishIndex: 0, isOn: true },
   { catalogId: 'pot-ficus', x: 12.30, z: -0.50, rotationDeg: 0, finishIndex: 0 },
 
   // KÖK — Smaller dining table for 4 persons, pendant lamp & plant
@@ -320,7 +320,7 @@ export class FurnitureManager {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) {
-        // First startup on v4: load default furniture layout cleanly
+        // First startup on v5: load default furniture layout cleanly
         this.items = STARTER_LAYOUT.map((entry) => ({
           uid: this.makeUid(),
           customW: null,

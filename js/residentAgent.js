@@ -21,7 +21,7 @@ const WAYPOINTS = {
   doorHallLivR: { x: 7.68, z: -6.50, doorId: 'door-hall-living' },
   livRCenter: { x: 8.60, z: -3.20 },
   livRNW: { x: 8.75, z: -5.20 },
-  livRNorth: { x: 11.40, z: -5.75, lookYaw: Math.PI * 0.88 }, // courtyard bay window
+  livRNorth: { x: 10.70, z: -5.75, lookYaw: Math.PI * 0.78 }, // courtyard bay window
   livRNE: { x: 12.10, z: -4.50 },
   livRSouth: { x: 8.60, z: -1.35 },
   livRSE: { x: 12.10, z: -1.35 },
@@ -112,7 +112,7 @@ const CHAT_PHRASES = [
 
 const MINGLE_HUBS = [
   { id: 'livLCenter', wpId: 'livLWindow', x: 1.45, z: -1.45, rx: 0.85, rz: 0.85 },
-  { id: 'livRCenter', wpId: 'livRNorth', x: 10.35, z: -5.65, rx: 1.05, rz: 0.78 },
+  { id: 'livRCenter', wpId: 'livRNorth', x: 9.85, z: -5.45, rx: 0.85, rz: 0.65 },
   { id: 'kokCenter', wpId: 'kokCenter', x: 4.35, z: -7.45, rx: 0.85, rz: 0.85 },
   { id: 'sov1Center', wpId: 'sov1Center', x: 14.55, z: -5.40, rx: 0.80, rz: 0.65 },
   { id: 'sov2Center', wpId: 'sov2Center', x: 17.45, z: -3.45, rx: 0.45, rz: 0.65 },
