@@ -51,6 +51,9 @@ const touchJoystickEl = document.getElementById('touch-joystick');
 const touchKnobEl = document.getElementById('touch-joystick-knob');
 const touchBtnSit = document.getElementById('touch-btn-sit');
 const touchBtnInteract = document.getElementById('touch-btn-interact');
+const btnCompactFurnish = document.getElementById('btn-compact-furnish');
+const btnCompactMap = document.getElementById('btn-compact-map');
+const btnHudMenu = document.getElementById('btn-hud-menu');
 const btnGrid = document.getElementById('btn-grid');
 const btnPaintings = document.getElementById('btn-paintings');
 const btnSound = document.getElementById('btn-sound');
@@ -631,6 +634,7 @@ const planner = new Planner2D({
 
 function openPlanner() {
   autoTour.stop();
+  setHudMenuOpen(false);
   controller.setEnabled(false);
   touchControlsEl.classList.add('hidden');
   planner.open();
@@ -732,23 +736,27 @@ importFileInput.addEventListener('change', async (e) => {
   }
 });
 
-// --- iPad / Touch Device Detection & Virtual Controls ---
+// --- iPad, Phone & Screen-Size Responsive Controls ---
+const urlParams = new URLSearchParams(window.location.search);
 const isIPadDevice =
   /iPad/i.test(navigator.userAgent) ||
   (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1) ||
   (/Macintosh/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1) ||
-  new URLSearchParams(window.location.search).get('ipad') === '1';
-const isTouchDevice = isIPadDevice || ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0;
+  urlParams.get('ipad') === '1';
+const isPhoneUA = /iPhone|iPod|Android.*Mobile|Windows Phone|BlackBerry|Mobile/i.test(navigator.userAgent);
+const isTouchCapable = ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0;
 
-if (isTouchDevice) {
-  document.body.classList.add('touch-device');
-  if (isIPadDevice) document.body.classList.add('ipad-mode');
-  touchControlsEl.classList.remove('hidden');
-  ipadBadgeEl.textContent = isIPadDevice ? 'iPad Touch' : 'Touch Controls';
-  ipadBadgeEl.classList.remove('hidden');
+let isTouchDevice = false;
+let isPhoneMode = false;
+let minimapUserToggled = false;
+let touchControlsBound = false;
+let maxJoyDist = 42;
+
+function bindTouchControlsOnce() {
+  if (touchControlsBound) return;
+  touchControlsBound = true;
 
   let joyTouchId = null;
-  const maxJoyDist = 42;
   const updateJoystick = (clientX, clientY) => {
     const rect = touchJoystickEl.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
@@ -810,6 +818,62 @@ if (isTouchDevice) {
   touchBtnSit.addEventListener('click', () => controller.toggleNearestSeat());
   touchBtnInteract.addEventListener('click', () => controller.toggleNearestInteract());
 }
+
+function setHudMenuOpen(open) {
+  document.body.classList.toggle('hud-menu-open', open);
+  btnHudMenu.classList.toggle('active', open);
+  btnHudMenu.setAttribute('aria-expanded', open ? 'true' : 'false');
+  btnHudMenu.innerHTML = open ? 'Controls &#9652;' : 'Controls &#9662;';
+}
+
+function updateResponsiveLayout() {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const isPhone = isPhoneUA || Math.min(vw, vh) < 560 || vw <= 680 || urlParams.get('phone') === '1';
+  const isCompact = vw <= 780 || vh <= 500 || isPhone;
+  const useTouch = isIPadDevice || isPhoneUA || isTouchCapable || isPhone || urlParams.get('ipad') === '1';
+
+  isPhoneMode = isPhone;
+  isTouchDevice = useTouch;
+  maxJoyDist = isPhone ? 34 : 42;
+
+  document.body.classList.toggle('touch-device', useTouch);
+  document.body.classList.toggle('ipad-mode', isIPadDevice && !isPhone);
+  document.body.classList.toggle('phone-device', isPhone);
+  document.body.classList.toggle('compact-hud', isCompact);
+
+  if (!isCompact) {
+    setHudMenuOpen(false);
+  }
+
+  if (useTouch) {
+    bindTouchControlsOnce();
+    if (!planner.isOpen) touchControlsEl.classList.remove('hidden');
+    ipadBadgeEl.textContent = isIPadDevice ? 'iPad Touch' : 'Touch Controls';
+    ipadBadgeEl.classList.toggle('hidden', isPhone);
+  } else {
+    touchControlsEl.classList.add('hidden');
+    ipadBadgeEl.classList.add('hidden');
+  }
+
+  if (!minimapUserToggled) {
+    minimapPanel.classList.toggle('hidden', isPhone);
+  }
+  const mapVisible = !minimapPanel.classList.contains('hidden');
+  btnMinimap.classList.toggle('active', mapVisible);
+  btnCompactMap.classList.toggle('active', mapVisible);
+}
+
+btnCompactFurnish.addEventListener('click', () => {
+  setHudMenuOpen(false);
+  openPlanner();
+});
+btnCompactMap.addEventListener('click', () => toggleMinimap());
+btnHudMenu.addEventListener('click', () => {
+  setHudMenuOpen(!document.body.classList.contains('hud-menu-open'));
+});
+
+updateResponsiveLayout();
 
 // --- HUD Actions ---
 function formatInteractText(target) {
@@ -959,8 +1023,10 @@ btnPaintings.addEventListener('click', togglePaintings);
 btnArrowMode.addEventListener('click', () => controller.toggleArrowMode());
 
 function toggleMinimap() {
+  minimapUserToggled = true;
   const hidden = minimapPanel.classList.toggle('hidden');
   btnMinimap.classList.toggle('active', !hidden);
+  btnCompactMap.classList.toggle('active', !hidden);
 }
 btnMinimap.addEventListener('click', toggleMinimap);
 
@@ -971,11 +1037,13 @@ btnReset.addEventListener('click', () => {
 
 canvas.addEventListener('mousedown', () => {
   if (autoTour.active) autoTour.stop();
+  if (document.body.classList.contains('hud-menu-open')) setHudMenuOpen(false);
 });
 canvas.addEventListener(
   'touchstart',
   () => {
     if (autoTour.active) autoTour.stop();
+    if (document.body.classList.contains('hud-menu-open')) setHudMenuOpen(false);
   },
   { passive: true }
 );
@@ -1035,11 +1103,19 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-window.addEventListener('resize', () => {
+const onViewportResize = () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
-});
+  updateResponsiveLayout();
+  if (planner.isOpen) {
+    planner.resizeCanvas();
+    planner.fitView();
+    planner.render();
+  }
+};
+window.addEventListener('resize', onViewportResize);
+window.addEventListener('orientationchange', () => setTimeout(onViewportResize, 80));
 
 // --- Main Loop ---
 let prevTime = performance.now();

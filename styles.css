@@ -7,11 +7,14 @@
 html, body {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
   background: #14171c;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
   color: #f4f6f8;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 #app {
@@ -1028,6 +1031,146 @@ body.touch-device .hud-stepper .step-btn {
   font-size: 12.5px;
 }
 
-body.touch-device #interact-prompt {
-  bottom: 170px;
+.compact-only {
+  display: none;
+}
+
+/* --- Phone & Small Screen Responsive Layout --- */
+body.phone-device #scale-pill,
+body.compact-hud #scale-pill,
+body.phone-device #ipad-badge {
+  display: none;
+}
+
+body.compact-hud .compact-only {
+  display: inline-flex;
+  align-items: center;
+}
+
+body.compact-hud #hud-top-left {
+  top: max(8px, env(safe-area-inset-top));
+  left: max(8px, env(safe-area-inset-left));
+  right: max(8px, env(safe-area-inset-right));
+  max-width: none;
+  gap: 6px;
+}
+
+body.compact-hud .badge-row {
+  gap: 5px;
+}
+
+body.compact-hud .toggles-row {
+  display: none;
+  max-height: min(56dvh, 360px);
+  overflow-y: auto;
+  padding: 8px;
+  border-radius: 12px;
+  background: rgba(15, 20, 28, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.52);
+  backdrop-filter: blur(12px);
+}
+
+body.compact-hud.hud-menu-open .toggles-row {
+  display: flex;
+}
+
+body.phone-device #minimap-panel {
+  top: max(50px, calc(env(safe-area-inset-top) + 46px));
+  right: max(8px, env(safe-area-inset-right));
+  left: auto;
+  bottom: auto;
+  transform: scale(0.60);
+  transform-origin: top right;
+}
+
+body.phone-device .touch-joystick {
+  width: 106px;
+  height: 106px;
+  left: max(12px, env(safe-area-inset-left));
+  bottom: max(14px, env(safe-area-inset-bottom));
+}
+
+body.phone-device .touch-joy-knob {
+  width: 44px;
+  height: 44px;
+}
+
+body.phone-device .touch-actions {
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  gap: 8px;
+}
+
+body.phone-device .touch-action-btn {
+  min-width: 106px;
+  min-height: 42px;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
+@media (max-width: 720px) {
+  .planner-topbar {
+    padding: 7px 10px;
+    gap: 6px;
+  }
+  .planner-sub {
+    display: none;
+  }
+  .planner-actions {
+    gap: 5px;
+  }
+  .planner-actions .hud-btn {
+    padding: 4px 8px;
+    font-size: 11px;
+    min-height: 28px;
+  }
+  .planner-body {
+    flex-direction: column-reverse;
+  }
+  .planner-sidebar {
+    width: 100%;
+    height: 42dvh;
+    border-right: 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+  }
+  .planner-canvas-wrap {
+    flex: 1;
+    min-height: 40dvh;
+  }
+  .planner-inspector {
+    width: calc(100% - 14px);
+    max-width: 520px;
+    bottom: 7px;
+    padding: 7px 9px;
+    gap: 7px;
+  }
+  .insp-actions {
+    flex-wrap: wrap;
+  }
+  .shopping-panel {
+    top: 54px;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-height: calc(100dvh - 68px);
+  }
+}
+
+@media (max-height: 500px) and (pointer: coarse) {
+  .touch-joystick {
+    width: 104px;
+    height: 104px;
+    bottom: 10px;
+  }
+  .touch-actions {
+    bottom: 12px;
+    flex-direction: row;
+  }
+  .touch-action-btn {
+    min-width: 96px;
+    min-height: 40px;
+    padding: 7px 11px;
+    font-size: 12.5px;
+  }
 }
