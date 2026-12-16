@@ -1507,8 +1507,8 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
   const { h, modelType } = catalogItem;
   const lampOn = opts.lampOn !== false;
 
-  const makeBulbMat = (warmHex = fin.innerHex || '#ffe3b3', maxEmissive = 2.0, opacity = 1.0) =>
-    new THREE.MeshStandardMaterial({
+  const makeBulbMat = (warmHex = fin.innerHex || '#ffe3b3', maxEmissive = 2.0, opacity = 1.0) => {
+    const mat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(lampOn ? warmHex : '#72706b'),
       emissive: new THREE.Color(warmHex),
       emissiveIntensity: lampOn ? maxEmissive : 0,
@@ -1517,6 +1517,21 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
       transparent: opacity < 1.0,
       opacity,
     });
+    mat.userData = { isLampMat: true, lampEmissiveOn: maxEmissive, lampOnHex: warmHex, lampOffHex: '#72706b' };
+    return mat;
+  };
+
+  const makeShadeMat = (shadeHex, innerHex = fin.innerHex || '#ffe3b5', maxEmissive = 0.55, roughness = 0.80) => {
+    const mat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(shadeHex),
+      emissive: new THREE.Color(innerHex),
+      emissiveIntensity: lampOn ? maxEmissive : 0,
+      roughness,
+      side: THREE.DoubleSide,
+    });
+    mat.userData = { isLampMat: true, lampEmissiveOn: maxEmissive };
+    return mat;
+  };
 
   const attachLampLight = (lx, ly, lz, baseIntensity, dist = 9.5, decay = 1.5, warmHex = fin.innerHex || '#ffe1ae') => {
     const pt = new THREE.PointLight(new THREE.Color(warmHex), lampOn ? baseIntensity : 0, dist, decay);
@@ -2106,13 +2121,7 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
     const arcTube = new THREE.Mesh(new THREE.TubeGeometry(curve, 28, 0.015, 10, false), mainMat);
     arcTube.castShadow = true;
     group.add(arcTube);
-    const shadeMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(fin.shadeHex || '#f4eee1'),
-      emissive: new THREE.Color(fin.innerHex || '#ffdfa8'),
-      emissiveIntensity: lampOn ? 0.55 : 0,
-      roughness: 0.78,
-      side: THREE.DoubleSide,
-    });
+    const shadeMat = makeShadeMat(fin.shadeHex || '#f4eee1', fin.innerHex || '#ffdfa8', 0.55, 0.78);
     const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.22, 0.26, 24, 1, true), shadeMat);
     shade.position.set(0, h * 0.80, d * 0.36);
     shade.castShadow = true;
@@ -2154,13 +2163,7 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
     pole.position.y = (h - 0.25) / 2;
     pole.castShadow = true;
     group.add(pole);
-    const shadeMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(fin.hex),
-      emissive: new THREE.Color(fin.innerHex || '#ffe1ae'),
-      emissiveIntensity: lampOn ? 0.50 : 0,
-      roughness: 0.82,
-      side: THREE.DoubleSide,
-    });
+    const shadeMat = makeShadeMat(fin.hex, fin.innerHex || '#ffe1ae', 0.50, 0.82);
     const shade = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.34, w * 0.48, 0.32, 24, 1, true), shadeMat);
     shade.position.y = h - 0.17;
     shade.castShadow = true;
@@ -2206,13 +2209,7 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
     const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, cordH, 8), legMat);
     cord.position.y = ceilY - cordH / 2 - 0.02;
     group.add(cord);
-    const shadeMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(fin.hex),
-      emissive: new THREE.Color(fin.innerHex || '#ffe4b5'),
-      emissiveIntensity: lampOn ? 0.62 : 0,
-      roughness: 0.84,
-      side: THREE.DoubleSide,
-    });
+    const shadeMat = makeShadeMat(fin.hex, fin.innerHex || '#ffe4b5', 0.62, 0.84);
     const drum = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.46, w * 0.50, 0.28, 28, 1, true), shadeMat);
     drum.position.y = dropY + 0.14;
     drum.castShadow = true;
@@ -2272,13 +2269,7 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
     base.position.y = h * 0.24;
     base.castShadow = true;
     group.add(base);
-    const shadeMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(fin.shadeHex || '#f1ebe0'),
-      emissive: new THREE.Color(fin.innerHex || '#ffe3b5'),
-      emissiveIntensity: lampOn ? 0.58 : 0,
-      roughness: 0.80,
-      side: THREE.DoubleSide,
-    });
+    const shadeMat = makeShadeMat(fin.shadeHex || '#f1ebe0', fin.innerHex || '#ffe3b5', 0.58, 0.80);
     const shade = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.42, w * 0.50, h * 0.44, 22, 1, true), shadeMat);
     shade.position.y = h * 0.74;
     shade.castShadow = true;

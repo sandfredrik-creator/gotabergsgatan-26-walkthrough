@@ -913,7 +913,22 @@ kbd {
 }
 
 #touch-controls.hidden,
-#ipad-badge.hidden {
+#ipad-badge.hidden,
+#btn-show-hud.hidden {
+  display: none;
+}
+
+#btn-show-hud {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+  z-index: 25;
+}
+
+body.clean-view #hud-top-left,
+body.clean-view #minimap-panel,
+body.clean-view #controls-bar,
+body.clean-view #crosshair {
   display: none;
 }
 

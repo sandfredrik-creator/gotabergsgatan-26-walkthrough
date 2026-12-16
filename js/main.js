@@ -61,6 +61,8 @@ const btnSound = document.getElementById('btn-sound');
 const btnArrowMode = document.getElementById('btn-arrow-mode');
 const btnMinimap = document.getElementById('btn-minimap');
 const btnReset = document.getElementById('btn-reset');
+const btnHideHud = document.getElementById('btn-hide-hud');
+const btnShowHud = document.getElementById('btn-show-hud');
 
 // --- Renderer & Scene ---
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -494,7 +496,8 @@ const controller = new PlayerController(
   { wallColliders: apartment.wallColliders, boxColliders: apartment.boxColliders },
   apartment.interactiveDoors,
   apartment.interactiveCabinets,
-  () => furnitureManager.items
+  () => furnitureManager.items,
+  () => furnitureManager.cachedSeats
 );
 controller.setObbColliders(furnitureManager.obbColliders);
 let shoppingList = null;
@@ -723,6 +726,7 @@ const planner = new Planner2D({
 
 function openPlanner() {
   autoTour.stop();
+  setCleanView(false);
   setHudMenuOpen(false);
   controller.setEnabled(false);
   touchControlsEl.classList.add('hidden');
@@ -925,6 +929,7 @@ function updateResponsiveLayout() {
   isPhoneMode = isPhone;
   isTouchDevice = useTouch;
   maxJoyDist = isPhone ? 34 : 42;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isPhone ? 1.5 : 2));
 
   document.body.classList.toggle('touch-device', useTouch);
   document.body.classList.toggle('ipad-mode', isIPadDevice && !isPhone);
@@ -1124,6 +1129,20 @@ btnReset.addEventListener('click', () => {
   controller.resetToEntrance();
 });
 
+function setCleanView(clean) {
+  const on = Boolean(clean);
+  document.body.classList.toggle('clean-view', on);
+  btnHideHud.classList.toggle('active', on);
+  btnShowHud.classList.toggle('hidden', !on);
+}
+
+function toggleCleanView() {
+  setCleanView(!document.body.classList.contains('clean-view'));
+}
+
+btnHideHud.addEventListener('click', () => setCleanView(true));
+btnShowHud.addEventListener('click', () => setCleanView(false));
+
 canvas.addEventListener('mousedown', () => {
   if (autoTour.active) autoTour.stop();
   if (document.body.classList.contains('hud-menu-open')) setHudMenuOpen(false);
@@ -1154,11 +1173,19 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (planner.isOpen) return;
+  if (e.code === 'KeyZ') {
+    toggleCleanView();
+    return;
+  }
+  if (e.code === 'Escape' && document.body.classList.contains('clean-view')) {
+    setCleanView(false);
+    return;
+  }
   if (e.code === 'KeyT') {
     autoTour.toggle();
     return;
   }
-  if (autoTour.active && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyD', 'KeyX'].includes(e.code)) {
+  if (autoTour.active && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyX'].includes(e.code)) {
     autoTour.stop();
   }
   if (e.code === 'Escape' && autoTour.active) {
@@ -1209,78 +1236,112 @@ window.addEventListener('orientationchange', () => setTimeout(onViewportResize, 
 // --- Main Loop ---
 let prevTime = performance.now();
 let lastRoomId = '';
+let minimapAccum = 0;
+
+// Reusable scratch buffers to minimize per-frame GC pressure
+const actorCollidersBuf = [];
+const blockersBuf = [];
+const residentMarkersBuf = [];
+const dogMarkersBuf = [];
+const toddlerMarkersBuf = [];
 
 function animate(now) {
   requestAnimationFrame(animate);
-  const dt = (now - prevTime) / 1000;
+  const dt = Math.min(Math.max((now - prevTime) / 1000, 0), 0.05);
   prevTime = now;
 
-  const actorColliders = [];
+  if (planner.isOpen) {
+    return;
+  }
+
+  actorCollidersBuf.length = 0;
   for (const r of residents) {
-    if (r.enabled) actorColliders.push({ x: r.pos.x, z: r.pos.z, radius: 0.28 });
+    if (r.enabled) actorCollidersBuf.push({ x: r.pos.x, z: r.pos.z, radius: 0.28 });
   }
   for (const d of dogs) {
-    if (d.enabled && d.pos.y < 0.25) actorColliders.push({ x: d.pos.x, z: d.pos.z, radius: 0.24 });
+    if (d.enabled && d.pos.y < 0.25) actorCollidersBuf.push({ x: d.pos.x, z: d.pos.z, radius: 0.24 });
   }
   for (const t of toddlers) {
-    if (t.enabled) actorColliders.push({ x: t.pos.x, z: t.pos.z, radius: 0.22 });
+    if (t.enabled) actorCollidersBuf.push({ x: t.pos.x, z: t.pos.z, radius: 0.22 });
   }
-  controller.setActorColliders(actorColliders);
+  controller.setActorColliders(actorCollidersBuf);
   controller.update(dt);
 
-  if (!planner.isOpen) {
-    tvPlayer.update(dt);
-    for (const light of furnitureManager.tvLights) {
-      light.color.copy(tvPlayer.screenColor);
-      light.intensity = tvPlayer.isOn ? currentTvLightInt : 0;
-    }
-    autoTour.update(dt);
-
-    const blockers = [
-      { ref: null, x: camera.position.x, z: camera.position.z, radius: 0.22 },
-      ...residents.filter((r) => r.enabled).map((r) => ({ ref: r, x: r.pos.x, z: r.pos.z, radius: 0.28 })),
-      ...dogs
-        .filter((d) => d.enabled && d.pos.y < 0.25)
-        .map((d) => ({ ref: d, x: d.pos.x, z: d.pos.z, radius: 0.24 })),
-      ...toddlers
-        .filter((t) => t.enabled)
-        .map((t) => ({ ref: t, x: t.pos.x, z: t.pos.z, radius: 0.22 })),
-    ];
-    const avoidCtx = {
-      blockers,
-      wallColliders: apartment.wallColliders,
-      boxColliders: apartment.boxColliders,
-      interactiveDoors: apartment.interactiveDoors,
-      obbColliders: furnitureManager.obbColliders,
-    };
-
-    for (const r of residents) r.update(dt, camera.position, avoidCtx, dogs);
-    for (const d of dogs) d.update(dt, camera.position, avoidCtx);
-    for (const t of toddlers) t.update(dt, camera.position, avoidCtx, dogs);
-    tryStartConversations(residents, apartment.interactiveDoors);
-    tryStartToasts(residents);
-
-    // Solid collision resolution: Person<->Person, Dog<->Dog, Toddler<->All, Actor<->Walls/Furniture/Player
-    resolveAllActorCollisions(
-      residents,
-      dogs,
-      apartment.wallColliders,
-      apartment.boxColliders,
-      furnitureManager.obbColliders,
-      apartment.interactiveDoors,
-      camera.position,
-      toddlers
-    );
+  tvPlayer.update(dt);
+  for (const light of furnitureManager.tvLights) {
+    light.color.copy(tvPlayer.screenColor);
+    light.intensity = tvPlayer.isOn ? currentTvLightInt : 0;
   }
+  autoTour.update(dt);
+
+  blockersBuf.length = 0;
+  blockersBuf.push({ ref: null, x: camera.position.x, z: camera.position.z, radius: 0.22 });
+  for (const r of residents) {
+    if (r.enabled) blockersBuf.push({ ref: r, x: r.pos.x, z: r.pos.z, radius: 0.28 });
+  }
+  for (const d of dogs) {
+    if (d.enabled && d.pos.y < 0.25) blockersBuf.push({ ref: d, x: d.pos.x, z: d.pos.z, radius: 0.24 });
+  }
+  for (const t of toddlers) {
+    if (t.enabled) blockersBuf.push({ ref: t, x: t.pos.x, z: t.pos.z, radius: 0.22 });
+  }
+
+  const avoidCtx = {
+    blockers: blockersBuf,
+    wallColliders: apartment.wallColliders,
+    boxColliders: apartment.boxColliders,
+    interactiveDoors: apartment.interactiveDoors,
+    obbColliders: furnitureManager.obbColliders,
+  };
+
+  for (const r of residents) r.update(dt, camera.position, avoidCtx, dogs);
+  for (const d of dogs) d.update(dt, camera.position, avoidCtx);
+  for (const t of toddlers) t.update(dt, camera.position, avoidCtx, dogs);
+  tryStartConversations(residents, apartment.interactiveDoors);
+  tryStartToasts(residents);
+
+  // Solid collision resolution: Person<->Person, Dog<->Dog, Toddler<->All, Actor<->Walls/Furniture/Player
+  resolveAllActorCollisions(
+    residents,
+    dogs,
+    apartment.wallColliders,
+    apartment.boxColliders,
+    furnitureManager.obbColliders,
+    apartment.interactiveDoors,
+    camera.position,
+    toddlers
+  );
 
   const room = getRoomAt(camera.position.x, camera.position.z);
   const roomId = room ? room.id : 'outside';
-  if (roomId !== lastRoomId) {
+  const roomChanged = roomId !== lastRoomId;
+  if (roomChanged) {
     lastRoomId = roomId;
     roomNameEl.textContent = room ? room.name : 'OUTSIDE';
   }
 
-  if (!minimapPanel.classList.contains('hidden')) {
+  minimapAccum += dt;
+  if (
+    !minimapPanel.classList.contains('hidden') &&
+    !document.body.classList.contains('clean-view') &&
+    (roomChanged || minimapAccum >= 0.042)
+  ) {
+    minimapAccum = 0;
+    residentMarkersBuf.length = 0;
+    for (const r of residents) {
+      const m = r.getMapMarker();
+      if (m) residentMarkersBuf.push(m);
+    }
+    dogMarkersBuf.length = 0;
+    for (const d of dogs) {
+      const m = d.getMapMarker();
+      if (m) dogMarkersBuf.push(m);
+    }
+    toddlerMarkersBuf.length = 0;
+    for (const t of toddlers) {
+      const m = t.getMapMarker();
+      if (m) toddlerMarkersBuf.push(m);
+    }
     minimap.render(
       camera.position.x,
       camera.position.z,
@@ -1288,9 +1349,9 @@ function animate(now) {
       room ? room.id : null,
       furnitureManager.items,
       apartment.interactiveDoors,
-      residents.map((r) => r.getMapMarker()).filter(Boolean),
-      dogs.map((d) => d.getMapMarker()).filter(Boolean),
-      toddlers.map((t) => t.getMapMarker()).filter(Boolean)
+      residentMarkersBuf,
+      dogMarkersBuf,
+      toddlerMarkersBuf
     );
   }
 

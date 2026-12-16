@@ -10,7 +10,7 @@ function lerpAngle(a, b, t) {
 }
 
 export class PlayerController {
-  constructor(camera, domElement, colliders, interactiveDoors, interactiveCabinets = [], getFurnitureItems = null) {
+  constructor(camera, domElement, colliders, interactiveDoors, interactiveCabinets = [], getFurnitureItems = null, getSeats = null) {
     this.camera = camera;
     this.domElement = domElement;
     this.wallColliders = colliders.wallColliders;
@@ -20,6 +20,8 @@ export class PlayerController {
     this.interactiveDoors = interactiveDoors;
     this.interactiveCabinets = interactiveCabinets || [];
     this.getFurnitureItems = getFurnitureItems;
+    this.getSeats = getSeats;
+    this._lastPromptKey = null;
     this.enabled = true;
 
     this.camera.rotation.order = 'YXZ';
@@ -342,7 +344,7 @@ export class PlayerController {
         }
       }
       if (!this.seatState) {
-        const seats = collectFurnitureSeats(items);
+        const seats = this.getSeats ? (this.getSeats() || []) : collectFurnitureSeats(items);
         for (const seat of seats) {
           const dSeat = Math.hypot(seat.seatPos.x - px, seat.seatPos.z - pz);
           const dApp = Math.hypot(seat.approachPos.x - px, seat.approachPos.z - pz);
@@ -589,7 +591,17 @@ export class PlayerController {
     }
 
     if (this.onInteractPrompt) {
-      this.onInteractPrompt(this.getInteractContext());
+      const ctx = this.getInteractContext();
+      const it = ctx.interactTarget;
+      const st = ctx.seatTarget;
+      const itState = it
+        ? (it.kind === 'lamp' ? it.obj.item.isOn !== false : it.obj.openState ?? '')
+        : '';
+      const key = `${it ? `${it.kind}:${it.obj.id || it.obj.item?.uid || it.obj.uid || ''}:${itState}` : ''}|${st ? `${st.kind}:${st.obj.key || ''}` : ''}`;
+      if (key !== this._lastPromptKey) {
+        this._lastPromptKey = key;
+        this.onInteractPrompt(ctx);
+      }
     }
   }
 

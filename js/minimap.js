@@ -24,6 +24,18 @@ export class Minimap {
     this.offsetX = pad + (w - bw * this.scale) / 2;
     this.offsetY = pad + (h - bh * this.scale) / 2;
 
+    this.bgFloorCanvas = document.createElement('canvas');
+    this.bgFloorCanvas.width = canvas.width;
+    this.bgFloorCanvas.height = canvas.height;
+    this.bgFloorCtx = this.bgFloorCanvas.getContext('2d');
+    this.cachedFloorRoomId = undefined;
+
+    this.bgWallsCanvas = document.createElement('canvas');
+    this.bgWallsCanvas.width = canvas.width;
+    this.bgWallsCanvas.height = canvas.height;
+    this.bgWallsCtx = this.bgWallsCanvas.getContext('2d');
+    this.buildStaticWallsLayer();
+
     canvas.addEventListener('click', (e) => {
       const rect = canvas.getBoundingClientRect();
       const cx = ((e.clientX - rect.left) / rect.width) * canvas.width;
@@ -47,10 +59,9 @@ export class Minimap {
     ];
   }
 
-  render(playerX, playerZ, playerYaw, currentRoomId, placedItems = [], interactiveDoors = [], residentMarkers = [], dogMarkers = [], toddlerMarkers = []) {
-    const ctx = this.ctx;
-    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    const doorProgressMap = new Map(interactiveDoors.map((d) => [d.id, d.progress]));
+  buildFloorLayer(currentRoomId) {
+    const ctx = this.bgFloorCtx;
+    ctx.clearRect(0, 0, this.bgFloorCanvas.width, this.bgFloorCanvas.height);
 
     // 1. Rooms fill
     for (const room of ROOMS) {
@@ -128,7 +139,6 @@ export class Minimap {
         const czC = fix.cornerZ;
         const arm = fix.arm;
         const ret = fix.returnD;
-        // Diagonal hearth slab projecting flush NW from the 45° stove face
         const hOff = 0.34;
         const [hx1, hy1] = this.toCanvas(cxC - arm, czC - ret);
         const [hx2, hy2] = this.toCanvas(cxC - arm - hOff, czC - ret - hOff);
@@ -143,7 +153,6 @@ export class Minimap {
         ctx.closePath();
         ctx.fill();
 
-        // Angled corner chimney breast
         const pts = [
           [cxC, czC],
           [cxC - arm, czC],
@@ -162,7 +171,6 @@ export class Minimap {
         ctx.fill();
         ctx.stroke();
 
-        // Firebox recess on 45° diagonal face
         const faceSpan = arm - ret;
         const [fx1, fy1] = this.toCanvas(cxC - arm + faceSpan * 0.25, czC - ret - faceSpan * 0.25);
         const [fx2, fy2] = this.toCanvas(cxC - arm + faceSpan * 0.75, czC - ret - faceSpan * 0.75);
@@ -223,35 +231,13 @@ export class Minimap {
       ctx.stroke();
       ctx.restore();
     }
+  }
 
-    // 2b. Placed Mio furniture footprints
-    for (const item of placedItems) {
-      const spec = getCatalogItem(item.catalogId);
-      if (!spec) continue;
-      const fin = spec.finishes[item.finishIndex] || spec.finishes[0];
-      const [cx, cy] = this.toCanvas(item.x, item.z);
-      const pw = (item.customW || spec.w) * this.scale;
-      const pd = (item.customD || spec.d) * this.scale;
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate((item.rotationDeg * Math.PI) / 180);
-      ctx.fillStyle = fin.hex;
-      ctx.globalAlpha = spec.walkable ? 0.45 : 0.85;
-      ctx.strokeStyle = '#475569';
-      ctx.lineWidth = 0.6;
-      if (spec.shape === 'round') {
-        ctx.beginPath();
-        ctx.arc(0, 0, pw / 2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      } else {
-        ctx.fillRect(-pw / 2, -pd / 2, pw, pd);
-        ctx.strokeRect(-pw / 2, -pd / 2, pw, pd);
-      }
-      ctx.restore();
-    }
+  buildStaticWallsLayer() {
+    const ctx = this.bgWallsCtx;
+    ctx.clearRect(0, 0, this.bgWallsCanvas.width, this.bgWallsCanvas.height);
 
-    // 3. Walls & openings
+    // Solid walls & windows
     for (const wall of WALLS) {
       const [x1, z1] = wall.p1;
       const [x2, z2] = wall.p2;
@@ -284,62 +270,6 @@ export class Minimap {
         }
         if (op.type === 'window') {
           drawSeg(op.start, op.end, '#7eb4e2', Math.max(1.5, solidWidth * 0.45));
-        } else if (op.type === 'door') {
-          const prog = doorProgressMap.has(op.id)
-            ? doorProgressMap.get(op.id)
-            : (op.initialOpen ? 1 : 0);
-          if (op.pocketDoor) {
-            const halfW = (op.end - op.start - 0.08) / 2;
-            const slide = Math.max(0, Math.min(1, prog)) * (halfW - 0.04);
-            drawSeg(op.start + 0.04 - slide, op.start + 0.04 + halfW - slide, '#94a3b8', Math.max(1.2, solidWidth * 0.35));
-            drawSeg(op.end - 0.04 - halfW + slide, op.end - 0.04 + slide, '#94a3b8', Math.max(1.2, solidWidth * 0.35));
-          } else {
-            const baseAngle = Math.atan2(-uz, ux);
-            const drawSwing = (sHinge, leafLen, dirSign, a90, a170) => {
-              const hx = x1 + ux * sHinge;
-              const hz = z1 + uz * sHinge;
-              const [chx, chy] = this.toCanvas(hx, hz);
-              const r = leafLen * this.scale;
-              const closedWorldAngle = Math.atan2(dirSign * uz, dirSign * ux);
-              const delta = prog <= 1 ? a90 * prog : a90 + (a170 - a90) * (prog - 1);
-              const curAngle = baseAngle + delta;
-              const curWorldAngle = Math.atan2(-dirSign * Math.sin(curAngle), dirSign * Math.cos(curAngle));
-
-              const arcAngle = baseAngle + a90;
-              const arcWorldAngle = Math.atan2(-dirSign * Math.sin(arcAngle), dirSign * Math.cos(arcAngle));
-              let diff = arcWorldAngle - closedWorldAngle;
-              while (diff > Math.PI) diff -= Math.PI * 2;
-              while (diff < -Math.PI) diff += Math.PI * 2;
-              ctx.strokeStyle = 'rgba(107, 114, 128, 0.45)';
-              ctx.lineWidth = 0.75;
-              ctx.beginPath();
-              ctx.arc(chx, chy, r, closedWorldAngle, arcWorldAngle, diff < 0);
-              ctx.stroke();
-
-              ctx.strokeStyle = '#6b7280';
-              ctx.lineWidth = 1.05;
-              ctx.beginPath();
-              ctx.moveTo(chx, chy);
-              ctx.lineTo(chx + Math.cos(curWorldAngle) * r, chy + Math.sin(curWorldAngle) * r);
-              ctx.stroke();
-            };
-
-            const wClear = op.end - op.start - 0.08;
-            if (op.doubleDoor) {
-              const halfW = wClear / 2;
-              const a90 = op.swingDir * (Math.PI * 0.5);
-              const a170 = op.swingDir * ((Math.PI * 170) / 180);
-              drawSwing(op.start + 0.04, halfW, 1, a90, a170);
-              drawSwing(op.end - 0.04, halfW, -1, -a90, -a170);
-            } else {
-              const useStart = op.hinge !== 'end';
-              const sHinge = useStart ? op.start + 0.04 : op.end - 0.04;
-              const dirSign = useStart ? 1 : -1;
-              const a90 = op.swingDir * (Math.PI * 0.5) * dirSign;
-              const a170 = op.swingDir * ((Math.PI * 170) / 180) * dirSign;
-              drawSwing(sHinge, wClear, dirSign, a90, a170);
-            }
-          }
         }
         cursor = Math.max(cursor, op.end);
       }
@@ -348,7 +278,7 @@ export class Minimap {
       }
     }
 
-    // 4. Room labels
+    // Room labels
     ctx.fillStyle = '#4a5260';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -360,6 +290,133 @@ export class Minimap {
       lines.forEach((line, idx) => {
         ctx.fillText(line, lx, ly + (idx - (lines.length - 1) / 2) * 7.2);
       });
+    }
+  }
+
+  render(playerX, playerZ, playerYaw, currentRoomId, placedItems = [], interactiveDoors = [], residentMarkers = [], dogMarkers = [], toddlerMarkers = []) {
+    const ctx = this.ctx;
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    const doorProgressMap = new Map(interactiveDoors.map((d) => [d.id, d.progress]));
+
+    if (this.cachedFloorRoomId !== currentRoomId) {
+      this.cachedFloorRoomId = currentRoomId;
+      this.buildFloorLayer(currentRoomId);
+    }
+    ctx.drawImage(this.bgFloorCanvas, 0, 0);
+
+    // 2b. Placed Mio furniture footprints
+    for (const item of placedItems) {
+      const spec = getCatalogItem(item.catalogId);
+      if (!spec) continue;
+      const fin = spec.finishes[item.finishIndex] || spec.finishes[0];
+      const [cx, cy] = this.toCanvas(item.x, item.z);
+      const pw = (item.customW || spec.w) * this.scale;
+      const pd = (item.customD || spec.d) * this.scale;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate((item.rotationDeg * Math.PI) / 180);
+      ctx.fillStyle = fin.hex;
+      ctx.globalAlpha = spec.walkable ? 0.45 : 0.85;
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 0.6;
+      if (spec.shape === 'round') {
+        ctx.beginPath();
+        ctx.arc(0, 0, pw / 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillRect(-pw / 2, -pd / 2, pw, pd);
+        ctx.strokeRect(-pw / 2, -pd / 2, pw, pd);
+      }
+      ctx.restore();
+    }
+
+    ctx.drawImage(this.bgWallsCanvas, 0, 0);
+
+    // 3. Animated doors
+    for (const wall of WALLS) {
+      const openings = wall.openings || [];
+      if (openings.length === 0) continue;
+      const [x1, z1] = wall.p1;
+      const [x2, z2] = wall.p2;
+      const dx = x2 - x1;
+      const dz = z2 - z1;
+      const len = Math.hypot(dx, dz);
+      if (len < 1e-4) continue;
+      const ux = dx / len;
+      const uz = dz / len;
+      const solidWidth = Math.max(1.5, wall.thickness * this.scale);
+
+      const drawSeg = (s, e, color, widthPx) => {
+        const [sx, sy] = this.toCanvas(x1 + ux * s, z1 + uz * s);
+        const [ex, ey] = this.toCanvas(x1 + ux * e, z1 + uz * e);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = widthPx;
+        ctx.lineCap = 'butt';
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+      };
+
+      for (const op of openings) {
+        if (op.type !== 'door') continue;
+        const prog = doorProgressMap.has(op.id)
+          ? doorProgressMap.get(op.id)
+          : (op.initialOpen ? 1 : 0);
+        if (op.pocketDoor) {
+          const halfW = (op.end - op.start - 0.08) / 2;
+          const slide = Math.max(0, Math.min(1, prog)) * (halfW - 0.04);
+          drawSeg(op.start + 0.04 - slide, op.start + 0.04 + halfW - slide, '#94a3b8', Math.max(1.2, solidWidth * 0.35));
+          drawSeg(op.end - 0.04 - halfW + slide, op.end - 0.04 + slide, '#94a3b8', Math.max(1.2, solidWidth * 0.35));
+        } else {
+          const baseAngle = Math.atan2(-uz, ux);
+          const drawSwing = (sHinge, leafLen, dirSign, a90, a170) => {
+            const hx = x1 + ux * sHinge;
+            const hz = z1 + uz * sHinge;
+            const [chx, chy] = this.toCanvas(hx, hz);
+            const r = leafLen * this.scale;
+            const closedWorldAngle = Math.atan2(dirSign * uz, dirSign * ux);
+            const delta = prog <= 1 ? a90 * prog : a90 + (a170 - a90) * (prog - 1);
+            const curAngle = baseAngle + delta;
+            const curWorldAngle = Math.atan2(-dirSign * Math.sin(curAngle), dirSign * Math.cos(curAngle));
+
+            const arcAngle = baseAngle + a90;
+            const arcWorldAngle = Math.atan2(-dirSign * Math.sin(arcAngle), dirSign * Math.cos(arcAngle));
+            let diff = arcWorldAngle - closedWorldAngle;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            ctx.strokeStyle = 'rgba(107, 114, 128, 0.45)';
+            ctx.lineWidth = 0.75;
+            ctx.beginPath();
+            ctx.arc(chx, chy, r, closedWorldAngle, arcWorldAngle, diff < 0);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#6b7280';
+            ctx.lineWidth = 1.05;
+            ctx.beginPath();
+            ctx.moveTo(chx, chy);
+            ctx.lineTo(chx + Math.cos(curWorldAngle) * r, chy + Math.sin(curWorldAngle) * r);
+            ctx.stroke();
+          };
+
+          const wClear = op.end - op.start - 0.08;
+          if (op.doubleDoor) {
+            const halfW = wClear / 2;
+            const a90 = op.swingDir * (Math.PI * 0.5);
+            const a170 = op.swingDir * ((Math.PI * 170) / 180);
+            drawSwing(op.start + 0.04, halfW, 1, a90, a170);
+            drawSwing(op.end - 0.04, halfW, -1, -a90, -a170);
+          } else {
+            const useStart = op.hinge !== 'end';
+            const sHinge = useStart ? op.start + 0.04 : op.end - 0.04;
+            const dirSign = useStart ? 1 : -1;
+            const a90 = op.swingDir * (Math.PI * 0.5) * dirSign;
+            const a170 = op.swingDir * ((Math.PI * 170) / 180) * dirSign;
+            drawSwing(sHinge, wClear, dirSign, a90, a170);
+          }
+        }
+      }
     }
 
     // 5. Resident & dog markers

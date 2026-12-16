@@ -27,7 +27,7 @@
         <span class="room-pill" id="room-name">ENTRÉ</span>
         <span class="scale-pill" id="scale-pill">Area: 161 m&sup2; &middot; Ceiling: 3.50 m &middot; Module: 60 cm &middot; Eye: 1.65 m</span>
         <span id="ipad-badge" class="scale-pill hidden">iPad Touch Controls</span>
-        <span id="flashlight-pill" class="scale-pill flashlight-pill hidden">Flashlight: On</span>
+        <span id="flashlight-pill" class="scale-pill flashlight-pill hidden" title="Active automatically in Night mode when all ceiling lights, spotlights &amp; lamps are off (Press H to toggle lights)">Flashlight: On</span>
         <button id="btn-compact-furnish" class="hud-btn primary compact-only" type="button">Furnish</button>
         <button id="btn-compact-map" class="hud-btn compact-only" type="button">Map</button>
         <button id="btn-hud-menu" class="hud-btn compact-only" type="button" aria-expanded="false">Controls &#9662;</button>
@@ -75,8 +75,11 @@
         <button id="btn-arrow-mode" class="hud-btn" title="Toggle Left/Right arrow key behavior">Arrows: Turn</button>
         <button id="btn-minimap" class="hud-btn active" title="Toggle floorplan minimap (M)">Map</button>
         <button id="btn-reset" class="hud-btn" title="Reset position to Entrance (R)">Reset</button>
+        <button id="btn-hide-hud" class="hud-btn" title="Hide HUD overlays for clean fullscreen view (Z)">Clean View</button>
       </div>
     </header>
+
+    <button id="btn-show-hud" class="hud-btn hidden" title="Show HUD controls (Z)">Show HUD (Z)</button>
 
     <!-- Bottom-Left Floorplan Minimap -->
     <aside id="minimap-panel">
@@ -106,6 +109,7 @@
       <span><kbd>N</kbd> Lighting</span>
       <span><kbd>K</kbd> Paintings</span>
       <span><kbd>G</kbd> 60cm Grid</span>
+      <span><kbd>Z</kbd> Clean View</span>
     </footer>
 
     <!-- iPad / Tablet Touch Controls Overlay -->

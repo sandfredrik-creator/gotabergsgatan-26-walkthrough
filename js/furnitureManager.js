@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createFurnitureMesh, getCatalogItem } from './mioCatalog.js';
+import { collectFurnitureSeats, createFurnitureMesh, getCatalogItem } from './mioCatalog.js';
 
 const STORAGE_KEY = 'apartment_mio_furniture_v5';
 const PREV_V3_STORAGE_KEY = 'apartment_mio_furniture_v3';
@@ -69,6 +69,8 @@ export class FurnitureManager {
     this.obbColliders = [];
     this.tvLights = [];
     this.lampLights = [];
+    this.lampRigs = new Map();
+    this.cachedSeats = [];
     this.tvPlayer = null;
     this.nextUid = 1;
     this.onChange = null;
@@ -107,7 +109,15 @@ export class FurnitureManager {
   updateItem(uid, patch) {
     const item = this.items.find((i) => i.uid === uid);
     if (!item) return null;
+    const keys = Object.keys(patch || {});
+    const isLampOnly = keys.length === 1 && keys[0] === 'isOn';
     Object.assign(item, patch);
+    if (isLampOnly && this.lampRigs.has(uid)) {
+      this.applyLampRigState(uid, item.isOn !== false);
+      this.saveToStorage();
+      if (this.onChange) this.onChange(this.items);
+      return item;
+    }
     this.sync();
     return item;
   }
@@ -135,17 +145,37 @@ export class FurnitureManager {
     );
   }
 
+  applyLampRigState(uid, on) {
+    const rig = this.lampRigs.get(uid);
+    if (!rig) return;
+    for (const l of rig.lights) {
+      l.visible = on;
+      l.intensity = on ? (l.userData.baseIntensity || 3.0) : 0;
+    }
+    for (const m of rig.mats) {
+      m.emissiveIntensity = on ? m.userData.lampEmissiveOn : 0;
+      if (m.userData.lampOnHex) {
+        m.color.set(on ? m.userData.lampOnHex : m.userData.lampOffHex);
+      }
+    }
+  }
+
   setAllLampsOn(on) {
     let changed = false;
+    const targetOn = Boolean(on);
     for (const item of this.items) {
       const spec = getCatalogItem(item.catalogId);
       if (!spec?.isLamp) continue;
-      if ((item.isOn !== false) !== Boolean(on)) {
-        item.isOn = Boolean(on);
+      if ((item.isOn !== false) !== targetOn) {
+        item.isOn = targetOn;
+        this.applyLampRigState(item.uid, targetOn);
         changed = true;
       }
     }
-    if (changed) this.sync();
+    if (changed) {
+      this.saveToStorage();
+      if (this.onChange) this.onChange(this.items);
+    }
     return changed;
   }
 
@@ -177,6 +207,8 @@ export class FurnitureManager {
     this.obbColliders = [];
     this.tvLights = [];
     this.lampLights = [];
+    this.lampRigs.clear();
+    this.cachedSeats = collectFurnitureSeats(this.items);
 
     for (const item of this.items) {
       const spec = getCatalogItem(item.catalogId);
@@ -225,10 +257,21 @@ export class FurnitureManager {
       const angleRad = (item.rotationDeg * Math.PI) / 180;
       mesh.rotation.y = -angleRad;
       this.group.add(mesh);
+      const lampLightsLocal = [];
+      const lampMatsLocal = new Set();
       mesh.traverse((ch) => {
         if (ch.userData?.isTvLight) this.tvLights.push(ch);
-        if (ch.userData?.isLampLight) this.lampLights.push(ch);
+        if (ch.userData?.isLampLight) {
+          this.lampLights.push(ch);
+          lampLightsLocal.push(ch);
+        }
+        if (ch.isMesh && ch.material?.userData?.isLampMat) {
+          lampMatsLocal.add(ch.material);
+        }
       });
+      if (spec.isLamp) {
+        this.lampRigs.set(item.uid, { lights: lampLightsLocal, mats: [...lampMatsLocal] });
+      }
 
       if (!spec.walkable) {
         if (spec.modelType === 'divan' || spec.modelType === 'divan_right') {
