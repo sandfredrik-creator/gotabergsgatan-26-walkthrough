@@ -39,6 +39,10 @@ const btnToddlersDec = document.getElementById('btn-toddlers-dec');
 const btnToddlersInc = document.getElementById('btn-toddlers-inc');
 const lightingSelectorEl = document.getElementById('lighting-selector');
 const btnCeilingLights = document.getElementById('btn-ceiling-lights');
+const spotDimmerWrapEl = document.getElementById('spot-dimmer-wrap');
+const btnSpotToggle = document.getElementById('btn-spot-toggle');
+const spotDimmerInput = document.getElementById('spot-dimmer');
+const spotDimmerValEl = document.getElementById('spot-dimmer-val');
 const btnAllLamps = document.getElementById('btn-all-lamps');
 const btnPointerLock = document.getElementById('btn-pointer-lock');
 const btnGrid = document.getElementById('btn-grid');
@@ -223,6 +227,8 @@ const LIGHTING_PRESETS = {
 let currentLightingMode = 'day';
 let currentTvLightInt = LIGHTING_PRESETS.day.tvLightInt;
 let ceilingLightsOn = true;
+let spotDimmerLevel = 1.0; // 0..1 for the 4 rows of 3 built-in ceiling spotlights
+let lastNonZeroSpotDimmer = 0.75;
 let furnitureManager = null;
 
 function countActivePlacedLamps() {
@@ -233,7 +239,8 @@ function countActivePlacedLamps() {
 function applyApartmentLights() {
   const p = LIGHTING_PRESETS[currentLightingMode] || LIGHTING_PRESETS.day;
   const placedOn = countActivePlacedLamps();
-  const anyOn = ceilingLightsOn || placedOn > 0;
+  const spotsOn = spotDimmerLevel > 0.01;
+  const anyOn = ceilingLightsOn || spotsOn || placedOn > 0;
 
   if (currentLightingMode === 'night') {
     scene.environmentIntensity = anyOn ? p.envLitIntensity : p.envIntensity;
@@ -251,6 +258,17 @@ function applyApartmentLights() {
       c.light.visible = ceilingLightsOn;
       c.canopyMat.emissiveIntensity = ceilingLightsOn ? p.canopyEmissive : 0.02;
     }
+    if (refs.spotRows) {
+      // Subtle warm-dim shift from amber 2200K at low dim to warm white 2900K at 100%
+      const warmColor = new THREE.Color(0xffb46b).lerp(new THREE.Color(p.ceilColor), spotDimmerLevel);
+      for (const row of refs.spotRows) {
+        row.light.color.copy(warmColor);
+        row.light.intensity = spotsOn ? row.baseIntensity * p.ceilMul * spotDimmerLevel : 0;
+        row.light.visible = spotsOn;
+        row.lensMat.emissive.copy(warmColor);
+        row.lensMat.emissiveIntensity = spotsOn ? 0.18 + p.canopyEmissive * 1.15 * spotDimmerLevel : 0.01;
+      }
+    }
     if (refs.underCabLight) {
       refs.underCabLight.intensity = ceilingLightsOn ? p.underCabInt : 0;
       refs.underCabLight.visible = ceilingLightsOn;
@@ -267,6 +285,10 @@ function applyApartmentLights() {
     }
   }
 
+  const pct = Math.round(spotDimmerLevel * 100);
+  spotDimmerInput.value = String(pct);
+  spotDimmerValEl.textContent = `${pct}%`;
+  spotDimmerWrapEl.classList.toggle('active', spotsOn);
   btnCeilingLights.classList.toggle('active', ceilingLightsOn);
   btnCeilingLights.textContent = ceilingLightsOn ? 'Ceiling: On' : 'Ceiling: Off';
   btnAllLamps.classList.toggle('active', anyOn);
@@ -278,11 +300,13 @@ function setLightingMode(mode) {
   const prevMode = currentLightingMode;
   currentLightingMode = LIGHTING_PRESETS[mode] ? mode : 'day';
 
-  // In Night mode, default built-in ceiling spots off so IKEA/Mio lamps shine (or user can toggle Ceiling On)
+  // In Night mode, default built-in ceiling & spotlight rows off so IKEA/Mio lamps shine (or user can dim spotlights up)
   if (currentLightingMode === 'night' && prevMode !== 'night') {
     ceilingLightsOn = false;
+    spotDimmerLevel = 0;
   } else if (currentLightingMode !== 'night' && prevMode === 'night') {
     ceilingLightsOn = true;
+    spotDimmerLevel = 1.0;
   }
 
   scene.background.setHex(p.bg);
@@ -324,13 +348,25 @@ function toggleCeilingLights() {
   applyApartmentLights();
 }
 
+function setSpotDimmer(level) {
+  spotDimmerLevel = Math.max(0, Math.min(1, level));
+  if (spotDimmerLevel > 0.01) lastNonZeroSpotDimmer = spotDimmerLevel;
+  applyApartmentLights();
+}
+
+function toggleSpotlights() {
+  setSpotDimmer(spotDimmerLevel > 0.01 ? 0 : lastNonZeroSpotDimmer);
+}
+
 function toggleAllLamps() {
-  const anyOn = ceilingLightsOn || countActivePlacedLamps() > 0;
+  const anyOn = ceilingLightsOn || spotDimmerLevel > 0.01 || countActivePlacedLamps() > 0;
   const targetOn = !anyOn;
   if (!targetOn) {
     ceilingLightsOn = false;
+    spotDimmerLevel = 0;
   } else if (currentLightingMode !== 'night' || !furnitureManager || furnitureManager.lampLights.length === 0) {
     ceilingLightsOn = true;
+    spotDimmerLevel = lastNonZeroSpotDimmer;
   }
   if (furnitureManager) {
     furnitureManager.setAllLampsOn(targetOn);
@@ -339,6 +375,8 @@ function toggleAllLamps() {
 }
 
 btnCeilingLights.addEventListener('click', toggleCeilingLights);
+btnSpotToggle.addEventListener('click', toggleSpotlights);
+spotDimmerInput.addEventListener('input', () => setSpotDimmer(Number(spotDimmerInput.value) / 100));
 btnAllLamps.addEventListener('click', toggleAllLamps);
 
 lightingSelectorEl.querySelectorAll('.seg-btn').forEach((btn) => {

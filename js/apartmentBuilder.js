@@ -34,6 +34,7 @@ export function buildApartment(scene) {
   const interactiveCabinets = [];
   const lightingRefs = {
     ceilingLights: [],
+    spotRows: [],
     windowLights: [],
     underCabLight: null,
     hearthLight: null,
@@ -296,10 +297,8 @@ export function buildApartment(scene) {
     buildFixture(root, mats, fix, boxColliders, wallColliders, interactiveCabinets, lightingRefs);
   }
 
-  // --- 4. CEILING LIGHTS & 60cm SCALE GRID ---
+  // --- 4. CEILING LIGHTS, 3-SPOTLIGHT ROWS & 60cm SCALE GRID ---
   const lightPositions = [
-    [7.85, -8.85, 0.95, true],   // ENTRÉ / HALL
-    [11.35, -8.66, 0.70, true],  // WC
     [3.10, -7.92, 1.35, false],  // KÖK
     [3.80, -2.81, 1.50, false],  // VARDAGSRUM L
     [10.35, -3.22, 1.50, false], // VARDAGSRUM R
@@ -325,6 +324,72 @@ export function buildApartment(scene) {
     pt.position.set(lx, CEILING_HEIGHT - 0.25, lz);
     root.add(pt);
     lightingRefs.ceilingLights.push({ light: pt, baseIntensity: intensity, canopyMat });
+  }
+
+  // Rows of 3 built-in dimmable recessed ceiling spotlights in Hallway, Passage, WC & WC/D
+  const spotRowSpecs = [
+    {
+      name: 'hall',
+      spots: [[7.15, -8.52], [8.45, -8.52], [9.75, -8.52]],
+      lightPos: [8.45, -8.52],
+      baseIntensity: 1.25,
+      distance: 8.5,
+    },
+    {
+      name: 'wc',
+      spots: [[11.04, -8.62], [11.40, -8.62], [11.76, -8.62]],
+      lightPos: [11.40, -8.62],
+      baseIntensity: 0.85,
+      distance: 5.5,
+    },
+    {
+      name: 'passage',
+      spots: [[13.95, -1.38], [15.36, -1.38], [16.77, -1.38]],
+      lightPos: [15.36, -1.38],
+      baseIntensity: 1.15,
+      distance: 8.8,
+    },
+    {
+      name: 'wcd',
+      spots: [[18.35, -1.04], [19.10, -1.04], [19.85, -1.04]],
+      lightPos: [19.10, -1.04],
+      baseIntensity: 0.95,
+      distance: 6.5,
+    },
+  ];
+  const bezelMat = new THREE.MeshStandardMaterial({ color: 0xf1f0ec, roughness: 0.35, metalness: 0.15 });
+  const baffleMat = new THREE.MeshStandardMaterial({ color: 0x2a2c30, roughness: 0.72, metalness: 0.2 });
+
+  for (const row of spotRowSpecs) {
+    const lensMat = new THREE.MeshStandardMaterial({
+      color: 0xfff8ec,
+      emissive: 0xffe6bd,
+      emissiveIntensity: 1.1,
+      roughness: 0.2,
+    });
+    for (const [sx, sz] of row.spots) {
+      const bezel = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.008, 18), bezelMat);
+      bezel.position.set(sx, CEILING_HEIGHT - 0.004, sz);
+      root.add(bezel);
+
+      const baffle = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.052, 0.011, 16), baffleMat);
+      baffle.position.set(sx, CEILING_HEIGHT - 0.006, sz);
+      root.add(baffle);
+
+      const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.006, 16), lensMat);
+      lens.position.set(sx, CEILING_HEIGHT - 0.009, sz);
+      root.add(lens);
+    }
+
+    const pt = new THREE.PointLight(0xffe8c8, row.baseIntensity * 1.45, row.distance, 1.45);
+    pt.position.set(row.lightPos[0], CEILING_HEIGHT - 0.20, row.lightPos[1]);
+    root.add(pt);
+    lightingRefs.spotRows.push({
+      name: row.name,
+      light: pt,
+      baseIntensity: row.baseIntensity,
+      lensMat,
+    });
   }
 
   // Soft cool-white Nordic window daylight portal fill (West street + North courtyard windows)

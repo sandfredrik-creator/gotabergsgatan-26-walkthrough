@@ -56,7 +56,12 @@
           <button class="seg-btn" data-light="evening">Evening</button>
           <button class="seg-btn" data-light="night">Night</button>
         </div>
-        <button id="btn-ceiling-lights" class="hud-btn active" title="Toggle built-in ceiling spotlights &amp; kitchen counter LED">Ceiling: On</button>
+        <button id="btn-ceiling-lights" class="hud-btn active" title="Toggle built-in ceiling lights &amp; kitchen counter LED">Ceiling: On</button>
+        <div id="spot-dimmer-wrap" class="hud-stepper active" title="Dimmer for built-in 3-spotlight rows in Hallway, Passage &amp; Bathrooms (0-100%)">
+          <button id="btn-spot-toggle" class="step-label" style="border:0;background:transparent;color:inherit;cursor:pointer;font-size:12px;">Spots</button>
+          <input id="spot-dimmer" class="dimmer-slider" type="range" min="0" max="100" step="5" value="100" aria-label="Ceiling spotlight dimmer" />
+          <span id="spot-dimmer-val" class="dimmer-val">100%</span>
+        </div>
         <button id="btn-all-lamps" class="hud-btn active" title="Turn all placed IKEA &amp; Mio lamps and room lights On/Off (H)">Lamps: On</button>
         <button id="btn-pointer-lock" class="hud-btn" title="Click canvas or press L to toggle mouse look">Mouse Look</button>
         <button id="btn-grid" class="hud-btn" title="Toggle 60 cm scale grid (G)">60 cm Grid</button>
