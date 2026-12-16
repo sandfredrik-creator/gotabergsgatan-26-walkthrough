@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Apartment Walkthrough — Plan 1:100</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <canvas id="scene-canvas"></canvas>
+
+    <!-- Crosshair & Interaction Prompt -->
+    <div id="crosshair" aria-hidden="true"></div>
+    <div id="interact-prompt" class="hidden">Press <kbd>E</kbd> to open/close door</div>
+
+    <!-- Top-Left Room & Scale HUD -->
+    <header id="hud-top-left">
+      <div class="badge-row">
+        <span class="room-pill" id="room-name">ENTRÉ</span>
+        <span class="scale-pill">Area: 161 m&sup2; &middot; Ceiling: 3.50 m &middot; Module: 60 cm &middot; Eye: 1.65 m</span>
+      </div>
+      <div class="toggles-row">
+        <button id="btn-furnish-2d" class="hud-btn primary" title="Open 2D Mio &amp; IKEA Furniture Planner (F)">Furnish (2D)</button>
+        <button id="btn-shopping-list" class="hud-btn" title="Toggle Shopping List with prices (C)">Shopping List</button>
+        <button id="btn-auto-tour" class="hud-btn" title="Toggle guided Auto Tour around the apartment (T)">Auto Tour</button>
+        <div id="people-stepper" class="hud-stepper active" title="Select how many people are in the apartment (0-99, Shift+Click for +/-10; P toggles 0/N)">
+          <button id="btn-people-dec" class="step-btn" aria-label="Decrease people">&minus;</button>
+          <span id="people-count-label" class="step-label">People: 1</span>
+          <button id="btn-people-inc" class="step-btn" aria-label="Increase people">+</button>
+        </div>
+        <div id="people-mode-selector" class="hud-stepper" title="People behavior: Mingle (stand in groups chatting), Sit down (fill all seats, rest mingle), or Random (walk around)">
+          <button class="seg-btn active" data-pmode="random">Random</button>
+          <button class="seg-btn" data-pmode="mingle">Mingle</button>
+          <button class="seg-btn" data-pmode="sit">Sit down</button>
+        </div>
+        <div id="dogs-stepper" class="hud-stepper active" title="Select how many dogs are in the apartment (0-99, Shift+Click for +/-10; B toggles 0/N)">
+          <button id="btn-dogs-dec" class="step-btn" aria-label="Decrease dogs">&minus;</button>
+          <span id="dogs-count-label" class="step-label">Dogs: 1</span>
+          <button id="btn-dogs-inc" class="step-btn" aria-label="Increase dogs">+</button>
+        </div>
+        <div id="toddlers-stepper" class="hud-stepper" title="Select how many walking toddlers are in the apartment (0-99, Shift+Click for +/-10; U toggles 0/N)">
+          <button id="btn-toddlers-dec" class="step-btn" aria-label="Decrease toddlers">&minus;</button>
+          <span id="toddlers-count-label" class="step-label">Toddlers: 0</span>
+          <button id="btn-toddlers-inc" class="step-btn" aria-label="Increase toddlers">+</button>
+        </div>
+        <div id="lighting-selector" class="hud-stepper" title="Select lighting condition (N cycles Day / Evening / Night)">
+          <button class="seg-btn active" data-light="day">Day</button>
+          <button class="seg-btn" data-light="evening">Evening</button>
+          <button class="seg-btn" data-light="night">Night</button>
+        </div>
+        <button id="btn-ceiling-lights" class="hud-btn active" title="Toggle built-in ceiling spotlights &amp; kitchen counter LED">Ceiling: On</button>
+        <button id="btn-all-lamps" class="hud-btn active" title="Turn all placed IKEA &amp; Mio lamps and room lights On/Off (H)">Lamps: On</button>
+        <button id="btn-pointer-lock" class="hud-btn" title="Click canvas or press L to toggle mouse look">Mouse Look</button>
+        <button id="btn-grid" class="hud-btn" title="Toggle 60 cm scale grid (G)">60 cm Grid</button>
+        <button id="btn-paintings" class="hud-btn active" title="Toggle wall paintings (K)">Paintings: On</button>
+        <button id="btn-sound" class="hud-btn active" title="Toggle sound effects (V)">Sound: On</button>
+        <button id="btn-arrow-mode" class="hud-btn" title="Toggle Left/Right arrow key behavior">Arrows: Turn</button>
+        <button id="btn-minimap" class="hud-btn active" title="Toggle floorplan minimap (M)">Map</button>
+        <button id="btn-reset" class="hud-btn" title="Reset position to Entrance (R)">Reset</button>
+      </div>
+    </header>
+
+    <!-- Bottom-Left Floorplan Minimap -->
+    <aside id="minimap-panel">
+      <div class="minimap-header">
+        <span>PLAN 1:100</span>
+        <span class="minimap-hint">Click room to jump</span>
+      </div>
+      <canvas id="minimap-canvas" width="320" height="220"></canvas>
+    </aside>
+
+    <!-- Bottom-Right Controls Hint -->
+    <footer id="controls-bar">
+      <span><kbd>&uarr;</kbd><kbd>&darr;</kbd> Walk</span>
+      <span><kbd>&larr;</kbd><kbd>&rarr;</kbd> Turn</span>
+      <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move/Strafe</span>
+      <span><kbd>Drag</kbd> / <kbd>Click</kbd> Look</span>
+      <span><kbd>F</kbd> Furnish (2D)</span>
+      <span><kbd>C</kbd> Shopping List</span>
+      <span><kbd>T</kbd> Auto Tour</span>
+      <span><kbd>P</kbd> People</span>
+      <span><kbd>B</kbd> Dogs</span>
+      <span><kbd>U</kbd> Toddlers</span>
+      <span><kbd>E</kbd> Door / Lamp / Sit / Cupboard</span>
+      <span><kbd>H</kbd> All Lamps</span>
+      <span><kbd>V</kbd> Sound</span>
+      <span><kbd>N</kbd> Lighting</span>
+      <span><kbd>K</kbd> Paintings</span>
+      <span><kbd>G</kbd> 60cm Grid</span>
+    </footer>
+
+    <!-- 2D Mio Furniture Planner Overlay -->
+    <section id="planner-overlay" class="hidden" aria-label="2D Furniture Planner">
+      <header class="planner-topbar">
+        <div class="planner-brand">
+          <strong>2D Floorplan Furnish Mode</strong>
+          <span class="planner-sub">Mio &amp; IKEA Catalogue &middot; Drag onto plan, drag handle or press <kbd>R</kbd> to rotate, double-click floor to place camera</span>
+        </div>
+        <div class="planner-actions">
+          <span id="planner-item-count" class="planner-count">0 items placed</span>
+          <button id="btn-planner-shopping" class="hud-btn" title="Toggle Shopping List with prices (C)">Shopping List</button>
+          <button id="btn-planner-snap" class="hud-btn" title="Cycle snapping behavior">Snap: Wall + 10cm</button>
+          <button id="btn-planner-fit" class="hud-btn" title="Reset 2D pan and zoom">Fit View</button>
+          <button id="btn-planner-starter" class="hud-btn" title="Load a suggested furniture layout">Starter Layout</button>
+          <button id="btn-planner-export" class="hud-btn" title="Download layout JSON">Export</button>
+          <button id="btn-planner-import" class="hud-btn" title="Load layout JSON">Import</button>
+          <input id="planner-import-file" type="file" accept=".json,application/json" hidden />
+          <button id="btn-planner-clear" class="hud-btn danger" title="Remove all placed furniture">Clear All</button>
+          <button id="btn-walk-3d" class="hud-btn success" title="Return to 3D eye-level walkthrough (F / Esc)">Walk in 3D &rarr;</button>
+        </div>
+      </header>
+
+      <div class="planner-body">
+        <aside class="planner-sidebar">
+          <div class="sidebar-head">
+            <input id="catalog-search" type="search" placeholder="Search Mio &amp; IKEA furniture..." autocomplete="off" />
+            <div id="catalog-categories" class="cat-tabs"></div>
+          </div>
+          <div id="catalog-list" class="catalog-list"></div>
+        </aside>
+
+        <main class="planner-canvas-wrap">
+          <canvas id="planner-canvas"></canvas>
+          <div id="planner-inspector" class="planner-inspector hidden"></div>
+        </main>
+      </div>
+    </section>
+
+    <!-- Toggleable Shopping List Drawer -->
+    <aside id="shopping-panel" class="shopping-panel hidden" aria-label="Shopping List">
+      <header class="shopping-header">
+        <div class="shopping-title-wrap">
+          <strong>Shopping List</strong>
+          <span id="shopping-meta" class="shopping-meta">0 items placed</span>
+        </div>
+        <div class="shopping-header-actions">
+          <button id="btn-shopping-copy" class="hud-btn" title="Copy itemized list to clipboard">Copy</button>
+          <button id="btn-shopping-close" class="hud-btn" aria-label="Close shopping list">&times;</button>
+        </div>
+      </header>
+      <div id="shopping-body" class="shopping-body"></div>
+      <footer id="shopping-summary" class="shopping-summary"></footer>
+    </aside>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

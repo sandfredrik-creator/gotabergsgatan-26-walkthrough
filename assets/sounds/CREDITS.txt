@@ -1,0 +1,12 @@
+Open-Source Sound Effects (CC0 1.0 Universal - Public Domain)
+All files sourced from https://github.com/Robj1925/free-sfx-library
+
+- step-wood-1..3.ogg: sounds/lavender-cc0-sounds/100-cc0-sfx-2/sfx100v2_footstep_wood_01..03.ogg (CC0 1.0)
+- step-tile-1..2.ogg: sounds/lavender-cc0-sounds/100-cc0-sfx-2/sfx100v2_footstep_01..02.ogg (CC0 1.0)
+- step-carpet-1..3.ogg: sounds/plinkfx/footstep/step-carpet-1..3.ogg (Maximilian Feix, CC0 1.0)
+- door-open-1.ogg: sounds/lavender-cc0-sounds/100-CC0-SFX/door_open.ogg (CC0 1.0)
+- door-open-2.ogg: sounds/lavender-cc0-sounds/100-CC0-wood-metal-SFX/door_open_01.ogg (CC0 1.0)
+- door-close-1..2.ogg: sounds/lavender-cc0-sounds/100-CC0-SFX/door_close_01..02.ogg (CC0 1.0)
+- door-pocket-slide.wav: sounds/sfx-kit/foley/foley-wood-slide.wav (Wyzowl sfx-kit, CC0 1.0)
+- dog-bark-1..4.ogg: sounds/plinkfx/creature/dog-bark-1..4.ogg (Maximilian Feix, CC0 1.0)
+- voice-talk-1..4.ogg: sounds/plinkfx/creature/voice-babble-1..4.ogg (Maximilian Feix, CC0 1.0)

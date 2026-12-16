@@ -1,0 +1,962 @@
+import * as THREE from 'three';
+import { buildApartment } from './apartmentBuilder.js';
+import { AutoTour } from './autoTour.js';
+import { resolveAllActorCollisions } from './collisionUtils.js';
+import { DogAgent } from './dogAgent.js';
+import { EYE_HEIGHT, getRoomAt } from './floorplan.js';
+import { FurnitureManager } from './furnitureManager.js';
+import { Minimap } from './minimap.js';
+import { Planner2D } from './planner2D.js';
+import { PlayerController } from './playerController.js';
+import { ResidentAgent, tryStartConversations, tryStartToasts } from './residentAgent.js';
+import { ShoppingListPanel } from './shoppingList.js';
+import { SoundEngine } from './soundEngine.js';
+import { ToddlerAgent } from './toddlerAgent.js';
+import { TvMusicVideoPlayer } from './tvMusicVideo.js';
+
+const canvas = document.getElementById('scene-canvas');
+const roomNameEl = document.getElementById('room-name');
+const interactPromptEl = document.getElementById('interact-prompt');
+const minimapPanel = document.getElementById('minimap-panel');
+const minimapCanvas = document.getElementById('minimap-canvas');
+
+const btnFurnish2D = document.getElementById('btn-furnish-2d');
+const btnShoppingList = document.getElementById('btn-shopping-list');
+const btnPlannerShopping = document.getElementById('btn-planner-shopping');
+const btnAutoTour = document.getElementById('btn-auto-tour');
+const peopleStepperEl = document.getElementById('people-stepper');
+const peopleCountLabelEl = document.getElementById('people-count-label');
+const peopleModeSelectorEl = document.getElementById('people-mode-selector');
+const btnPeopleDec = document.getElementById('btn-people-dec');
+const btnPeopleInc = document.getElementById('btn-people-inc');
+const dogsStepperEl = document.getElementById('dogs-stepper');
+const dogsCountLabelEl = document.getElementById('dogs-count-label');
+const btnDogsDec = document.getElementById('btn-dogs-dec');
+const btnDogsInc = document.getElementById('btn-dogs-inc');
+const toddlersStepperEl = document.getElementById('toddlers-stepper');
+const toddlersCountLabelEl = document.getElementById('toddlers-count-label');
+const btnToddlersDec = document.getElementById('btn-toddlers-dec');
+const btnToddlersInc = document.getElementById('btn-toddlers-inc');
+const lightingSelectorEl = document.getElementById('lighting-selector');
+const btnCeilingLights = document.getElementById('btn-ceiling-lights');
+const btnAllLamps = document.getElementById('btn-all-lamps');
+const btnPointerLock = document.getElementById('btn-pointer-lock');
+const btnGrid = document.getElementById('btn-grid');
+const btnPaintings = document.getElementById('btn-paintings');
+const btnSound = document.getElementById('btn-sound');
+const btnArrowMode = document.getElementById('btn-arrow-mode');
+const btnMinimap = document.getElementById('btn-minimap');
+const btnReset = document.getElementById('btn-reset');
+
+// --- Renderer & Scene ---
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.06;
+
+// Build Day / Evening / Night PMREM Environment Maps for accurate PBR reflections
+const envMaps = {};
+{
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const buildEnv = (bgHex, ceilHex, floorHex, westHex, northHex, wallHex) => {
+    const envScene = new THREE.Scene();
+    envScene.background = new THREE.Color(bgHex);
+
+    const ceilBounce = new THREE.Mesh(
+      new THREE.PlaneGeometry(18, 18),
+      new THREE.MeshBasicMaterial({ color: ceilHex, side: THREE.DoubleSide })
+    );
+    ceilBounce.rotation.x = Math.PI / 2;
+    ceilBounce.position.y = 4;
+    envScene.add(ceilBounce);
+
+    const floorBounce = new THREE.Mesh(
+      new THREE.PlaneGeometry(18, 18),
+      new THREE.MeshBasicMaterial({ color: floorHex, side: THREE.DoubleSide })
+    );
+    floorBounce.rotation.x = -Math.PI / 2;
+    floorBounce.position.y = -2;
+    envScene.add(floorBounce);
+
+    const westWin = new THREE.Mesh(
+      new THREE.PlaneGeometry(9, 4.5),
+      new THREE.MeshBasicMaterial({ color: westHex, side: THREE.DoubleSide })
+    );
+    westWin.position.set(-7, 1.5, 0);
+    westWin.rotation.y = Math.PI / 2;
+    envScene.add(westWin);
+
+    const northWin = new THREE.Mesh(
+      new THREE.PlaneGeometry(9, 4.5),
+      new THREE.MeshBasicMaterial({ color: northHex, side: THREE.DoubleSide })
+    );
+    northWin.position.set(0, 1.5, -7);
+    envScene.add(northWin);
+
+    const warmWall = new THREE.Mesh(
+      new THREE.PlaneGeometry(14, 6),
+      new THREE.MeshBasicMaterial({ color: wallHex, side: THREE.DoubleSide })
+    );
+    warmWall.position.set(7, 1.0, 0);
+    warmWall.rotation.y = -Math.PI / 2;
+    envScene.add(warmWall);
+
+    return pmrem.fromScene(envScene, 0.045).texture;
+  };
+
+  envMaps.day = buildEnv(0xdbe8f4, 0xf9f7f2, 0x9b7a52, 0xffffff, 0xe6f2ff, 0xded9cf);
+  envMaps.evening = buildEnv(0x6d4a58, 0xffe4c4, 0x735235, 0xffae6e, 0xb87482, 0x9e7d6c);
+  envMaps.night = buildEnv(0x0b1324, 0xffe0b5, 0x453222, 0x20385e, 0x1a2e4d, 0x3b3530);
+  pmrem.dispose();
+}
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xcde0f0);
+scene.fog = new THREE.Fog(0xdce8f2, 34, 118);
+scene.environment = envMaps.day;
+scene.environmentIntensity = 0.78;
+
+const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.08, 180);
+camera.position.set(7.02, EYE_HEIGHT, -10.80);
+
+// --- Photorealistic Architectural Daylight & Fill Lighting ---
+const hemiLight = new THREE.HemisphereLight(0xeef6ff, 0x8f7c66, 0.42);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight(0xfff1dc, 2.75);
+sunLight.position.set(-16, 12, -8.5);
+sunLight.target.position.set(7, 0, -5);
+scene.add(sunLight.target);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.camera.near = 2;
+sunLight.shadow.camera.far = 52;
+sunLight.shadow.camera.left = -16;
+sunLight.shadow.camera.right = 18;
+sunLight.shadow.camera.top = 15;
+sunLight.shadow.camera.bottom = -14;
+sunLight.shadow.bias = -0.0004;
+sunLight.shadow.normalBias = 0.015;
+sunLight.shadow.radius = 2.5;
+scene.add(sunLight);
+
+// --- Build Apartment ---
+const apartment = buildApartment(scene);
+
+// --- Day / Evening / Night Lighting Conditions ---
+const LIGHTING_PRESETS = {
+  day: {
+    bg: 0xcde0f0,
+    fog: 0xdce8f2,
+    exposure: 1.06,
+    envIntensity: 0.78,
+    hemiSky: 0xeef6ff,
+    hemiGround: 0x8f7c66,
+    hemiInt: 0.42,
+    sunColor: 0xfff1dc,
+    sunInt: 2.75,
+    sunPos: [-16, 12, -8.5],
+    ceilColor: 0xffe9ce,
+    ceilMul: 1.45,
+    canopyEmissive: 0.75,
+    winColor: 0xeef6ff,
+    winMul: 1.0,
+    underCabInt: 1.55,
+    hearthInt: 1.35,
+    emberEmissive: 1.5,
+    streetWinEmissive: 0.0,
+    tvLightInt: 0.95,
+    lampMul: 0.85,
+  },
+  evening: {
+    bg: 0xc48268,
+    fog: 0xb6765e,
+    exposure: 1.04,
+    envIntensity: 0.56,
+    hemiSky: 0xd8a2b4,
+    hemiGround: 0x6b4b38,
+    hemiInt: 0.30,
+    sunColor: 0xff9a48,
+    sunInt: 3.15,
+    sunPos: [-20, 4.8, -5.5],
+    ceilColor: 0xffd7a8,
+    ceilMul: 2.35,
+    canopyEmissive: 1.25,
+    winColor: 0xffb57a,
+    winMul: 0.75,
+    underCabInt: 2.2,
+    hearthInt: 2.25,
+    emberEmissive: 2.4,
+    streetWinEmissive: 0.45,
+    tvLightInt: 1.4,
+    lampMul: 1.35,
+  },
+  night: {
+    bg: 0x03060e,
+    fog: 0x040710,
+    exposure: 0.96,
+    envIntensity: 0.014,
+    envLitIntensity: 0.12,
+    hemiSky: 0x091122,
+    hemiGround: 0x050507,
+    hemiInt: 0.016,
+    sunColor: 0x5c7eb0,
+    sunInt: 0.025,
+    sunPos: [-16, 15, -10],
+    ceilColor: 0xffcf94,
+    ceilMul: 2.55,
+    canopyEmissive: 1.75,
+    winColor: 0x2c4a75,
+    winMul: 0.02,
+    underCabInt: 2.25,
+    hearthInt: 0.10,
+    emberEmissive: 0.28,
+    streetWinEmissive: 0.85,
+    tvLightInt: 0.14,
+    lampMul: 1.80,
+  },
+};
+
+let currentLightingMode = 'day';
+let currentTvLightInt = LIGHTING_PRESETS.day.tvLightInt;
+let ceilingLightsOn = true;
+let furnitureManager = null;
+
+function countActivePlacedLamps() {
+  if (!furnitureManager) return 0;
+  return furnitureManager.lampLights.filter((l) => l.visible).length;
+}
+
+function applyApartmentLights() {
+  const p = LIGHTING_PRESETS[currentLightingMode] || LIGHTING_PRESETS.day;
+  const placedOn = countActivePlacedLamps();
+  const anyOn = ceilingLightsOn || placedOn > 0;
+
+  if (currentLightingMode === 'night') {
+    scene.environmentIntensity = anyOn ? p.envLitIntensity : p.envIntensity;
+    hemiLight.intensity = anyOn ? 0.048 : p.hemiInt;
+  } else {
+    scene.environmentIntensity = p.envIntensity;
+    hemiLight.intensity = p.hemiInt;
+  }
+
+  const refs = apartment.lightingRefs;
+  if (refs) {
+    for (const c of refs.ceilingLights) {
+      c.light.color.setHex(p.ceilColor);
+      c.light.intensity = ceilingLightsOn ? c.baseIntensity * p.ceilMul : 0;
+      c.light.visible = ceilingLightsOn;
+      c.canopyMat.emissiveIntensity = ceilingLightsOn ? p.canopyEmissive : 0.02;
+    }
+    if (refs.underCabLight) {
+      refs.underCabLight.intensity = ceilingLightsOn ? p.underCabInt : 0;
+      refs.underCabLight.visible = ceilingLightsOn;
+    }
+  }
+
+  if (furnitureManager) {
+    for (const light of furnitureManager.lampLights) {
+      if (light.visible) {
+        light.intensity = (light.userData.baseIntensity || 3.0) * p.lampMul;
+      } else {
+        light.intensity = 0;
+      }
+    }
+  }
+
+  btnCeilingLights.classList.toggle('active', ceilingLightsOn);
+  btnCeilingLights.textContent = ceilingLightsOn ? 'Ceiling: On' : 'Ceiling: Off';
+  btnAllLamps.classList.toggle('active', anyOn);
+  btnAllLamps.textContent = anyOn ? 'Lamps: On' : 'Lamps: Off';
+}
+
+function setLightingMode(mode) {
+  const p = LIGHTING_PRESETS[mode] || LIGHTING_PRESETS.day;
+  const prevMode = currentLightingMode;
+  currentLightingMode = LIGHTING_PRESETS[mode] ? mode : 'day';
+
+  // In Night mode, default built-in ceiling spots off so IKEA/Mio lamps shine (or user can toggle Ceiling On)
+  if (currentLightingMode === 'night' && prevMode !== 'night') {
+    ceilingLightsOn = false;
+  } else if (currentLightingMode !== 'night' && prevMode === 'night') {
+    ceilingLightsOn = true;
+  }
+
+  scene.background.setHex(p.bg);
+  scene.fog.color.setHex(p.fog);
+  scene.environment = envMaps[currentLightingMode];
+  renderer.toneMappingExposure = p.exposure;
+
+  hemiLight.color.setHex(p.hemiSky);
+  hemiLight.groundColor.setHex(p.hemiGround);
+
+  sunLight.color.setHex(p.sunColor);
+  sunLight.intensity = p.sunInt;
+  sunLight.position.set(p.sunPos[0], p.sunPos[1], p.sunPos[2]);
+
+  const refs = apartment.lightingRefs;
+  if (refs) {
+    if (refs.skyDomeMat && refs.skyTextures[currentLightingMode]) {
+      refs.skyDomeMat.map = refs.skyTextures[currentLightingMode];
+      refs.skyDomeMat.needsUpdate = true;
+    }
+    for (const w of refs.windowLights) {
+      w.light.color.setHex(p.winColor);
+      w.light.intensity = w.baseIntensity * p.winMul;
+    }
+    if (refs.hearthLight) refs.hearthLight.intensity = p.hearthInt;
+    if (refs.emberMat) refs.emberMat.emissiveIntensity = p.emberEmissive;
+    if (refs.streetWinLitMat) refs.streetWinLitMat.emissiveIntensity = p.streetWinEmissive;
+  }
+
+  currentTvLightInt = p.tvLightInt;
+  applyApartmentLights();
+  lightingSelectorEl.querySelectorAll('.seg-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.light === currentLightingMode);
+  });
+}
+
+function toggleCeilingLights() {
+  ceilingLightsOn = !ceilingLightsOn;
+  applyApartmentLights();
+}
+
+function toggleAllLamps() {
+  const anyOn = ceilingLightsOn || countActivePlacedLamps() > 0;
+  const targetOn = !anyOn;
+  if (!targetOn) {
+    ceilingLightsOn = false;
+  } else if (currentLightingMode !== 'night' || !furnitureManager || furnitureManager.lampLights.length === 0) {
+    ceilingLightsOn = true;
+  }
+  if (furnitureManager) {
+    furnitureManager.setAllLampsOn(targetOn);
+  }
+  applyApartmentLights();
+}
+
+btnCeilingLights.addEventListener('click', toggleCeilingLights);
+btnAllLamps.addEventListener('click', toggleAllLamps);
+
+lightingSelectorEl.querySelectorAll('.seg-btn').forEach((btn) => {
+  btn.addEventListener('click', () => setLightingMode(btn.dataset.light));
+});
+setLightingMode('day');
+
+// --- Mio Furniture Manager & Random Music Video TV Player ---
+const tvPlayer = new TvMusicVideoPlayer();
+furnitureManager = new FurnitureManager(scene);
+furnitureManager.setTvPlayer(tvPlayer);
+applyApartmentLights();
+
+// --- Player Controller ---
+const controller = new PlayerController(
+  camera,
+  canvas,
+  { wallColliders: apartment.wallColliders, boxColliders: apartment.boxColliders },
+  apartment.interactiveDoors,
+  apartment.interactiveCabinets,
+  () => furnitureManager.items
+);
+controller.setObbColliders(furnitureManager.obbColliders);
+let shoppingList = null;
+furnitureManager.onChange = () => {
+  controller.setObbColliders(furnitureManager.obbColliders);
+  applyApartmentLights();
+  if (shoppingList) {
+    updateShoppingButtons();
+    if (shoppingList.isOpen) shoppingList.render();
+  }
+  for (const r of residents) {
+    r.onFurnitureLayoutChanged();
+  }
+};
+
+// --- Spatial Web Audio Sound Effects ---
+const soundEngine = new SoundEngine(camera, controller, furnitureManager);
+controller.onStep = (x, z) => soundEngine.playStep(x, z, true);
+controller.onDoorStateChange = (door, isOpening) =>
+  soundEngine.playDoor(door.worldCenter.x, door.worldCenter.z, door.isPocket, isOpening);
+controller.onDoorClosed = (door) =>
+  soundEngine.playDoorLatch(door.worldCenter.x, door.worldCenter.z);
+controller.onCabinetStateChange = (cab, isOpening) =>
+  soundEngine.playDoor(cab.worldCenter.x, cab.worldCenter.z, cab.id.includes('-dr-'), isOpening);
+controller.onTvInteract = () => {
+  tvPlayer.pickRandomNextTrack();
+  controller.onInteractPrompt?.(controller.getNearestInteractable());
+};
+controller.onLampInteract = ({ item, spec }) => {
+  furnitureManager.updateItem(item.uid, { isOn: item.isOn === false });
+  soundEngine.playDoorLatch(item.x, item.z);
+  controller.onInteractPrompt?.(controller.getNearestInteractable());
+};
+
+tvPlayer.onBeat = (track, beatIdx, chordHz) => {
+  if (planner.isOpen || !tvPlayer.isOn) return;
+  for (const item of furnitureManager.items) {
+    if (item.catalogId === 'tv-65-wall') {
+      soundEngine.playTvMusicStep(item.x, item.z, beatIdx, chordHz, track.style);
+      break;
+    }
+  }
+};
+
+soundEngine.onStateChange = (enabled) => {
+  btnSound.classList.toggle('active', enabled);
+  btnSound.textContent = enabled ? 'Sound: On' : 'Sound: Off';
+};
+btnSound.addEventListener('click', () => soundEngine.toggle());
+
+// --- Animated People, Dogs & Toddlers (selectable count 0..99) ---
+const MAX_AGENTS = 99;
+const residents = [];
+const dogs = [];
+const toddlers = [];
+let lastNonZeroPeople = 1;
+let lastNonZeroDogs = 1;
+let lastNonZeroToddlers = 1;
+let currentPeopleMode = 'random';
+
+function setPeopleBehaviorMode(mode) {
+  currentPeopleMode = ['mingle', 'sit', 'random'].includes(mode) ? mode : 'random';
+  for (const r of residents) {
+    r.setBehaviorMode(currentPeopleMode);
+  }
+  peopleModeSelectorEl.querySelectorAll('.seg-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.pmode === currentPeopleMode);
+  });
+}
+
+peopleModeSelectorEl.querySelectorAll('.seg-btn').forEach((btn) => {
+  btn.addEventListener('click', () => setPeopleBehaviorMode(btn.dataset.pmode));
+});
+
+function setPeopleCount(count) {
+  const n = Math.max(0, Math.min(MAX_AGENTS, Math.round(count)));
+  if (n > 0) lastNonZeroPeople = n;
+  while (residents.length < n) {
+    const r = new ResidentAgent(
+      scene,
+      furnitureManager,
+      apartment.interactiveDoors,
+      residents.length,
+      () => residents,
+      currentPeopleMode
+    );
+    r.onStep = (x, z) => soundEngine.playStep(x, z, false);
+    r.onSpeak = (x, z, gender) => soundEngine.playSpeechSyllable(x, z, gender);
+    r.onStartle = (x, z) => soundEngine.playStartleGasp(x, z);
+    r.onToast = (x, z) => soundEngine.playGlassClink(x, z);
+    residents.push(r);
+  }
+  while (residents.length > n) {
+    residents.pop().dispose();
+  }
+  for (const r of residents) {
+    r.checkMingleRebalance();
+  }
+  peopleCountLabelEl.textContent = `People: ${n}`;
+  peopleStepperEl.classList.toggle('active', n > 0);
+}
+
+function setDogsCount(count) {
+  const n = Math.max(0, Math.min(MAX_AGENTS, Math.round(count)));
+  if (n > 0) lastNonZeroDogs = n;
+  while (dogs.length < n) {
+    const d = new DogAgent(
+      scene,
+      furnitureManager,
+      apartment.interactiveDoors,
+      () => residents.map((r) => r.pos),
+      dogs.length,
+      () => dogs
+    );
+    d.onBark = (x, z, dbl, urgent) => soundEngine.playDogBark(x, z, dbl, urgent);
+    d.onHowl = (x, z) => soundEngine.playDogHowl(x, z);
+    dogs.push(d);
+  }
+  while (dogs.length > n) {
+    dogs.pop().dispose();
+  }
+  dogsCountLabelEl.textContent = `Dogs: ${n}`;
+  dogsStepperEl.classList.toggle('active', n > 0);
+}
+
+function setToddlersCount(count) {
+  const n = Math.max(0, Math.min(MAX_AGENTS, Math.round(count)));
+  if (n > 0) lastNonZeroToddlers = n;
+  while (toddlers.length < n) {
+    const t = new ToddlerAgent(
+      scene,
+      furnitureManager,
+      apartment.interactiveDoors,
+      toddlers.length,
+      () => toddlers
+    );
+    t.onStep = (x, z) => soundEngine.playToddlerStep(x, z);
+    t.onBabble = (x, z) => soundEngine.playToddlerBabble(x, z);
+    toddlers.push(t);
+  }
+  while (toddlers.length > n) {
+    toddlers.pop().dispose();
+  }
+  toddlersCountLabelEl.textContent = `Toddlers: ${n}`;
+  toddlersStepperEl.classList.toggle('active', n > 0);
+}
+
+function togglePeople() {
+  setPeopleCount(residents.length > 0 ? 0 : lastNonZeroPeople);
+}
+
+function toggleDogs() {
+  setDogsCount(dogs.length > 0 ? 0 : lastNonZeroDogs);
+}
+
+function toggleToddlers() {
+  setToddlersCount(toddlers.length > 0 ? 0 : lastNonZeroToddlers);
+}
+
+btnPeopleDec.addEventListener('click', (e) => setPeopleCount(residents.length - (e.shiftKey ? 10 : 1)));
+btnPeopleInc.addEventListener('click', (e) => setPeopleCount(residents.length + (e.shiftKey ? 10 : 1)));
+peopleCountLabelEl.addEventListener('click', togglePeople);
+
+btnDogsDec.addEventListener('click', (e) => setDogsCount(dogs.length - (e.shiftKey ? 10 : 1)));
+btnDogsInc.addEventListener('click', (e) => setDogsCount(dogs.length + (e.shiftKey ? 10 : 1)));
+dogsCountLabelEl.addEventListener('click', toggleDogs);
+
+btnToddlersDec.addEventListener('click', (e) => setToddlersCount(toddlers.length - (e.shiftKey ? 10 : 1)));
+btnToddlersInc.addEventListener('click', (e) => setToddlersCount(toddlers.length + (e.shiftKey ? 10 : 1)));
+toddlersCountLabelEl.addEventListener('click', toggleToddlers);
+
+setPeopleCount(1);
+setDogsCount(1);
+setToddlersCount(0);
+
+// --- Auto Tour ---
+const autoTour = new AutoTour(
+  camera,
+  controller,
+  apartment.interactiveDoors,
+  furnitureManager,
+  apartment.interactiveCabinets
+);
+autoTour.onStep = (x, z) => soundEngine.playStep(x, z, true);
+autoTour.onStateChange = (active) => {
+  btnAutoTour.classList.toggle('active', active);
+  btnAutoTour.textContent = active ? 'Auto Tour: On' : 'Auto Tour';
+  if (active) controller.exitSeatInstant();
+  else controller.resolveCollisions();
+};
+btnAutoTour.addEventListener('click', () => autoTour.toggle());
+
+// --- Minimap ---
+const minimap = new Minimap(minimapCanvas, (room) => {
+  autoTour.stop();
+  controller.teleport(room.spawnPos[0], room.spawnPos[1], room.spawnYaw);
+});
+
+// --- 2D Mio Furniture Planner ---
+const plannerOverlay = document.getElementById('planner-overlay');
+const planner = new Planner2D({
+  overlay: plannerOverlay,
+  canvas: document.getElementById('planner-canvas'),
+  furnitureManager,
+  catalogListEl: document.getElementById('catalog-list'),
+  categoryTabsEl: document.getElementById('catalog-categories'),
+  searchInputEl: document.getElementById('catalog-search'),
+  inspectorEl: document.getElementById('planner-inspector'),
+  snapBtnEl: document.getElementById('btn-planner-snap'),
+  itemCountEl: document.getElementById('planner-item-count'),
+  getPlayerState: () => ({
+    x: camera.position.x,
+    z: camera.position.z,
+    yaw: controller.yaw,
+  }),
+  onMovePlayer: (x, z) => {
+    controller.teleport(x, z, controller.yaw);
+  },
+  onExitTo3D: () => {
+    controller.setEnabled(true);
+    controller.resolveCollisions();
+  },
+});
+
+function openPlanner() {
+  autoTour.stop();
+  controller.setEnabled(false);
+  planner.open();
+}
+
+function togglePlanner() {
+  if (planner.isOpen) planner.close();
+  else openPlanner();
+}
+
+// --- Toggleable Shopping List ---
+shoppingList = new ShoppingListPanel({
+  panelEl: document.getElementById('shopping-panel'),
+  bodyEl: document.getElementById('shopping-body'),
+  summaryEl: document.getElementById('shopping-summary'),
+  metaEl: document.getElementById('shopping-meta'),
+  furnitureManager,
+  onStateChange: (open) => {
+    btnShoppingList.classList.toggle('active', open);
+    btnPlannerShopping.classList.toggle('active', open);
+    if (open && document.pointerLockElement === canvas) {
+      document.exitPointerLock();
+    }
+  },
+  onSelectItem: (uid) => {
+    if (!planner.isOpen) openPlanner();
+    planner.selectedUid = uid;
+    planner.updateInspector();
+    planner.render();
+  },
+});
+
+function updateShoppingButtons() {
+  const { totalCount } = shoppingList.getTotals();
+  const label = `Shopping List (${totalCount})`;
+  btnShoppingList.textContent = label;
+  btnPlannerShopping.textContent = label;
+}
+updateShoppingButtons();
+
+btnShoppingList.addEventListener('click', () => shoppingList.toggle());
+btnPlannerShopping.addEventListener('click', () => shoppingList.toggle());
+document.getElementById('btn-shopping-close').addEventListener('click', () => shoppingList.close());
+const btnShoppingCopy = document.getElementById('btn-shopping-copy');
+btnShoppingCopy.addEventListener('click', async () => {
+  const text = shoppingList.exportPlainText();
+  try {
+    await navigator.clipboard.writeText(text);
+    btnShoppingCopy.textContent = 'Copied!';
+    setTimeout(() => { btnShoppingCopy.textContent = 'Copy'; }, 1400);
+  } catch {
+    btnShoppingCopy.textContent = 'Copy';
+  }
+});
+
+btnFurnish2D.addEventListener('click', openPlanner);
+document.getElementById('btn-walk-3d').addEventListener('click', () => planner.close());
+document.getElementById('btn-planner-snap').addEventListener('click', () => planner.cycleSnapMode());
+document.getElementById('btn-planner-fit').addEventListener('click', () => {
+  planner.fitView();
+  planner.render();
+});
+document.getElementById('btn-planner-starter').addEventListener('click', () => {
+  furnitureManager.loadStarterLayout();
+  planner.selectedUid = null;
+  planner.updateInspector();
+  planner.render();
+});
+document.getElementById('btn-planner-clear').addEventListener('click', () => {
+  furnitureManager.clearAll();
+  planner.selectedUid = null;
+  planner.updateInspector();
+  planner.render();
+});
+document.getElementById('btn-planner-export').addEventListener('click', () => {
+  const blob = new Blob([furnitureManager.exportJSON()], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'apartment-mio-layout.json';
+  a.click();
+  URL.revokeObjectURL(url);
+});
+const importFileInput = document.getElementById('planner-import-file');
+document.getElementById('btn-planner-import').addEventListener('click', () => importFileInput.click());
+importFileInput.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    furnitureManager.importJSON(text);
+    planner.selectedUid = null;
+    planner.updateInspector();
+    planner.render();
+  } catch (err) {
+    alert(`Could not import layout: ${err.message}`);
+  } finally {
+    importFileInput.value = '';
+  }
+});
+
+// --- HUD Actions ---
+controller.onInteractPrompt = (target) => {
+  if (!target) {
+    interactPromptEl.classList.add('hidden');
+    return;
+  }
+  let text = '';
+  if (target.kind === 'seated') {
+    text = `Seated in ${target.obj.label} &middot; Look around &middot; Press <kbd>E</kbd> or move to stand up`;
+  } else if (target.kind === 'seat') {
+    text = `Press <kbd>E</kbd> to sit in ${target.obj.label}`;
+  } else if (target.kind === 'tv') {
+    const tr = tvPlayer.currentTrack;
+    text = `TV: &ldquo;${tr.title}&rdquo; (${tr.artist}) &middot; Press <kbd>E</kbd> for next random music video`;
+  } else if (target.kind === 'lamp') {
+    const { item, spec } = target.obj;
+    text = `Press <kbd>E</kbd> to turn ${item.isOn !== false ? 'off' : 'on'} ${spec.name}`;
+  } else if (target.kind === 'cabinet') {
+    const cab = target.obj;
+    text = `Press <kbd>E</kbd> to ${cab.openState > 0 ? 'close' : 'open'} ${cab.label}`;
+  } else if (target.kind === 'door') {
+    const door = target.obj;
+    if (door.isPocket) {
+      text = `Press <kbd>E</kbd> to ${door.openState > 0 ? 'close' : 'open'} ${door.label}`;
+    } else if (door.openState === 0) {
+      text = `Press <kbd>E</kbd> to open ${door.label} (90&deg;)`;
+    } else if (door.openState === 1) {
+      text = `Press <kbd>E</kbd> to open ${door.label} fully (170&deg;)`;
+    } else {
+      text = `Press <kbd>E</kbd> to close ${door.label}`;
+    }
+  }
+  interactPromptEl.innerHTML = text;
+  interactPromptEl.classList.remove('hidden');
+};
+
+controller.onArrowModeChange = (mode) => {
+  btnArrowMode.textContent = mode === 'turn' ? 'Arrows: Turn' : 'Arrows: Strafe';
+};
+
+function updateMouseLookUI(active) {
+  btnPointerLock.classList.toggle('active', active);
+  btnPointerLock.textContent = active ? 'Mouse Look (Esc)' : 'Mouse Look';
+  if (active) {
+    btnArrowMode.textContent = 'Arrows: Strafe (Mouse)';
+  } else {
+    btnArrowMode.textContent = controller.arrowMode === 'turn' ? 'Arrows: Turn' : 'Arrows: Strafe';
+  }
+}
+
+function activateFallbackMouseLook() {
+  controller.setMouseLookActive(true);
+  updateMouseLookUI(true);
+}
+
+function deactivateMouseLook() {
+  controller.setMouseLookActive(false);
+  if (document.pointerLockElement === canvas) {
+    document.exitPointerLock();
+  }
+  updateMouseLookUI(false);
+}
+
+function togglePointerLock() {
+  if (planner.isOpen) return;
+  if (document.pointerLockElement === canvas || controller.mouseLookActive) {
+    deactivateMouseLook();
+    return;
+  }
+  if (canvas.requestPointerLock) {
+    try {
+      const res = canvas.requestPointerLock();
+      if (res && typeof res.catch === 'function') {
+        res.catch(() => activateFallbackMouseLook());
+      }
+    } catch {
+      activateFallbackMouseLook();
+    }
+  } else {
+    activateFallbackMouseLook();
+  }
+}
+
+document.addEventListener('pointerlockchange', () => {
+  const locked = document.pointerLockElement === canvas;
+  if (locked) controller.setMouseLookActive(false);
+  updateMouseLookUI(locked || controller.mouseLookActive);
+});
+
+btnPointerLock.addEventListener('click', togglePointerLock);
+
+function toggleGrid() {
+  apartment.scaleGrid.visible = !apartment.scaleGrid.visible;
+  btnGrid.classList.toggle('active', apartment.scaleGrid.visible);
+}
+btnGrid.addEventListener('click', toggleGrid);
+
+function togglePaintings() {
+  apartment.paintingsGroup.visible = !apartment.paintingsGroup.visible;
+  btnPaintings.classList.toggle('active', apartment.paintingsGroup.visible);
+  btnPaintings.textContent = apartment.paintingsGroup.visible ? 'Paintings: On' : 'Paintings: Off';
+}
+btnPaintings.addEventListener('click', togglePaintings);
+
+btnArrowMode.addEventListener('click', () => controller.toggleArrowMode());
+
+function toggleMinimap() {
+  const hidden = minimapPanel.classList.toggle('hidden');
+  btnMinimap.classList.toggle('active', !hidden);
+}
+btnMinimap.addEventListener('click', toggleMinimap);
+
+btnReset.addEventListener('click', () => {
+  autoTour.stop();
+  controller.resetToEntrance();
+});
+
+canvas.addEventListener('mousedown', () => {
+  if (autoTour.active) autoTour.stop();
+});
+
+window.addEventListener('keydown', (e) => {
+  if (document.activeElement?.tagName === 'INPUT') return;
+  if (e.code === 'KeyC') {
+    e.preventDefault();
+    shoppingList.toggle();
+    return;
+  }
+  if (e.code === 'Escape' && shoppingList.isOpen) {
+    shoppingList.close();
+    return;
+  }
+  if (e.code === 'KeyF') {
+    e.preventDefault();
+    togglePlanner();
+    return;
+  }
+  if (planner.isOpen) return;
+  if (e.code === 'KeyT') {
+    autoTour.toggle();
+    return;
+  }
+  if (autoTour.active && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) {
+    autoTour.stop();
+  }
+  if (e.code === 'Escape' && autoTour.active) {
+    autoTour.stop();
+    return;
+  }
+  if (e.code === 'Escape' && controller.mouseLookActive) {
+    deactivateMouseLook();
+    return;
+  }
+  if (e.code === 'KeyG') toggleGrid();
+  if (e.code === 'KeyK') togglePaintings();
+  if (e.code === 'KeyV') soundEngine.toggle();
+  if (e.code === 'KeyN') {
+    const order = ['day', 'evening', 'night'];
+    const next = order[(order.indexOf(currentLightingMode) + 1) % order.length];
+    setLightingMode(next);
+  }
+  if (e.code === 'KeyH') toggleAllLamps();
+  if (e.code === 'KeyP') togglePeople();
+  if (e.code === 'KeyB') toggleDogs();
+  if (e.code === 'KeyU') toggleToddlers();
+  if (e.code === 'KeyM') toggleMinimap();
+  if (e.code === 'KeyR') {
+    autoTour.stop();
+    controller.resetToEntrance();
+  }
+  if (e.code === 'KeyL') {
+    autoTour.stop();
+    togglePointerLock();
+  }
+});
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// --- Main Loop ---
+let prevTime = performance.now();
+let lastRoomId = '';
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = (now - prevTime) / 1000;
+  prevTime = now;
+
+  const actorColliders = [];
+  for (const r of residents) {
+    if (r.enabled) actorColliders.push({ x: r.pos.x, z: r.pos.z, radius: 0.28 });
+  }
+  for (const d of dogs) {
+    if (d.enabled && d.pos.y < 0.25) actorColliders.push({ x: d.pos.x, z: d.pos.z, radius: 0.24 });
+  }
+  for (const t of toddlers) {
+    if (t.enabled) actorColliders.push({ x: t.pos.x, z: t.pos.z, radius: 0.22 });
+  }
+  controller.setActorColliders(actorColliders);
+  controller.update(dt);
+
+  if (!planner.isOpen) {
+    tvPlayer.update(dt);
+    for (const light of furnitureManager.tvLights) {
+      light.color.copy(tvPlayer.screenColor);
+      light.intensity = tvPlayer.isOn ? currentTvLightInt : 0;
+    }
+    autoTour.update(dt);
+
+    const blockers = [
+      { ref: null, x: camera.position.x, z: camera.position.z, radius: 0.22 },
+      ...residents.filter((r) => r.enabled).map((r) => ({ ref: r, x: r.pos.x, z: r.pos.z, radius: 0.28 })),
+      ...dogs
+        .filter((d) => d.enabled && d.pos.y < 0.25)
+        .map((d) => ({ ref: d, x: d.pos.x, z: d.pos.z, radius: 0.24 })),
+      ...toddlers
+        .filter((t) => t.enabled)
+        .map((t) => ({ ref: t, x: t.pos.x, z: t.pos.z, radius: 0.22 })),
+    ];
+    const avoidCtx = {
+      blockers,
+      wallColliders: apartment.wallColliders,
+      boxColliders: apartment.boxColliders,
+      interactiveDoors: apartment.interactiveDoors,
+      obbColliders: furnitureManager.obbColliders,
+    };
+
+    for (const r of residents) r.update(dt, camera.position, avoidCtx, dogs);
+    for (const d of dogs) d.update(dt, camera.position, avoidCtx);
+    for (const t of toddlers) t.update(dt, camera.position, avoidCtx, dogs);
+    tryStartConversations(residents, apartment.interactiveDoors);
+    tryStartToasts(residents);
+
+    // Solid collision resolution: Person<->Person, Dog<->Dog, Toddler<->All, Actor<->Walls/Furniture/Player
+    resolveAllActorCollisions(
+      residents,
+      dogs,
+      apartment.wallColliders,
+      apartment.boxColliders,
+      furnitureManager.obbColliders,
+      apartment.interactiveDoors,
+      camera.position,
+      toddlers
+    );
+  }
+
+  const room = getRoomAt(camera.position.x, camera.position.z);
+  const roomId = room ? room.id : 'outside';
+  if (roomId !== lastRoomId) {
+    lastRoomId = roomId;
+    roomNameEl.textContent = room ? room.name : 'OUTSIDE';
+  }
+
+  if (!minimapPanel.classList.contains('hidden')) {
+    minimap.render(
+      camera.position.x,
+      camera.position.z,
+      controller.yaw,
+      room ? room.id : null,
+      furnitureManager.items,
+      apartment.interactiveDoors,
+      residents.map((r) => r.getMapMarker()).filter(Boolean),
+      dogs.map((d) => d.getMapMarker()).filter(Boolean),
+      toddlers.map((t) => t.getMapMarker()).filter(Boolean)
+    );
+  }
+
+  renderer.render(scene, camera);
+}
+
+requestAnimationFrame(animate);
