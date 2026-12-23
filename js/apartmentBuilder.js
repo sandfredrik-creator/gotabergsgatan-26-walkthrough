@@ -89,17 +89,13 @@ export function buildApartment(scene) {
 
     // Local +Z normal -> (-uz, ux), Local -Z normal -> (+uz, -ux)
     const sampleDist = thick / 2 + 0.16;
-    const getSideRooms = (s, e) => {
-      const samplePts = [s + (e - s) * 0.15, (s + e) * 0.5, e - (e - s) * 0.15];
-      let roomPlusZ = null;
-      let roomMinusZ = null;
-      for (const t of samplePts) {
-        const mx = x1 + ux * t;
-        const mz = z1 + uz * t;
-        if (!roomPlusZ) roomPlusZ = getRoomAt(mx - uz * sampleDist, mz + ux * sampleDist);
-        if (!roomMinusZ) roomMinusZ = getRoomAt(mx + uz * sampleDist, mz - ux * sampleDist);
-      }
-      return { roomPlusZ, roomMinusZ };
+    const sampleSideRoomsAt = (t) => {
+      const mx = x1 + ux * t;
+      const mz = z1 + uz * t;
+      return {
+        roomPlusZ: getRoomAt(mx - uz * sampleDist, mz + ux * sampleDist),
+        roomMinusZ: getRoomAt(mx + uz * sampleDist, mz - ux * sampleDist),
+      };
     };
 
     const resolveWallMat = (room) => {
@@ -109,19 +105,121 @@ export function buildApartment(scene) {
 
     const openings = [...(wall.openings || [])].sort((a, b) => a.start - b.start);
 
-    const addWallBox = (s, e, yBot, yTop) => {
+    const emitTrimSide = (segS, segE, segLen, mid, yBot, yTop, room, sideSign, normX, normZ, dirX, dirZ, faceDist, faceRotY) => {
+      if (!room || room.outdoor) return;
+      const zOff = sideSign * (faceDist + 0.008);
+
+      // Skirting board
+      if (yBot < 0.05 && room.wallTheme !== 'bath_tile') {
+        const skirtH = room.id.startsWith('vardagsrum') ? 0.21 : 0.16;
+        const skirtMat = room.id === 'wc' ? mats.floors.terrazzo : mats.trim;
+        const skirt = new THREE.Mesh(
+          new THREE.BoxGeometry(segLen, skirtH, 0.018),
+          skirtMat
+        );
+        skirt.position.set(
+          x1 + ux * mid + normX * zOff,
+          skirtH / 2,
+          z1 + uz * mid + normZ * zOff
+        );
+        skirt.rotation.y = faceRotY;
+        skirt.receiveShadow = true;
+        root.add(skirt);
+      }
+
+      // Raised-panel wainscoting (bröstpanel) in VARDAGSRUM R (Photos 14, 16)
+      if (yBot < 0.05 && room.wallTheme === 'striped_wainscot') {
+        const fullWain = yTop >= 1.22;
+        const wainH = Math.min(1.22, yTop);
+        if (wainH > 0.26) {
+          const baseBoard = new THREE.Mesh(
+            new THREE.BoxGeometry(segLen, wainH - 0.18, 0.016),
+            mats.trim
+          );
+          baseBoard.position.set(
+            x1 + ux * mid + normX * zOff,
+            0.18 + (wainH - 0.18) / 2,
+            z1 + uz * mid + normZ * zOff
+          );
+          baseBoard.rotation.y = faceRotY;
+          baseBoard.receiveShadow = true;
+          root.add(baseBoard);
+
+          if (fullWain) {
+            const rail = new THREE.Mesh(
+              new THREE.BoxGeometry(segLen, 0.045, 0.032),
+              mats.trim
+            );
+            const railOff = sideSign * (faceDist + 0.016);
+            rail.position.set(
+              x1 + ux * mid + normX * railOff,
+              wainH,
+              z1 + uz * mid + normZ * railOff
+            );
+            rail.rotation.y = faceRotY;
+            root.add(rail);
+          }
+
+          const panelH = fullWain ? 0.68 : Math.max(0.18, wainH - 0.34);
+          const panelY = fullWain ? 0.70 : 0.18 + (wainH - 0.18) / 2;
+          const panelCount = Math.max(1, Math.floor(segLen / 0.52));
+          const step = segLen / panelCount;
+          for (let i = 0; i < panelCount; i++) {
+            const pMid = segS + (i + 0.5) * step;
+            const pw = step - 0.10;
+            if (pw > 0.12) {
+              const pFrame = new THREE.Mesh(
+                new THREE.BoxGeometry(pw, panelH, 0.012),
+                mats.trim
+              );
+              const pxOff = sideSign * (faceDist + 0.020);
+              pFrame.position.set(
+                x1 + ux * pMid + normX * pxOff,
+                panelY,
+                z1 + uz * pMid + normZ * pxOff
+              );
+              pFrame.rotation.y = faceRotY;
+              root.add(pFrame);
+            }
+          }
+        }
+      }
+
+      // Stepped crown molding at 3.50m ceiling (except plain bedrooms/bath)
+      if (yTop > CEILING_HEIGHT - 0.05 && !room.id.startsWith('sovrum') && room.id !== 'wcd') {
+        const crownH = room.id.startsWith('vardagsrum') ? 0.16 : 0.11;
+        const crownD = room.id.startsWith('vardagsrum') ? 0.09 : 0.05;
+        const crown = new THREE.Mesh(
+          new THREE.BoxGeometry(segLen, crownH, crownD),
+          mats.trim
+        );
+        const cOff = sideSign * (faceDist + crownD / 2 - 0.005);
+        crown.position.set(
+          x1 + ux * mid + normX * cOff,
+          CEILING_HEIGHT - crownH / 2,
+          z1 + uz * mid + normZ * cOff
+        );
+        crown.rotation.y = faceRotY;
+        root.add(crown);
+      }
+    };
+
+    const emitWallSegment = (s, e, yBot, yTop, roomPlusZ, roomMinusZ) => {
       const segLen = e - s;
       const h = yTop - yBot;
       if (segLen <= 0.002 || h <= 0.002) return;
       const mid = (s + e) / 2;
-      const { roomPlusZ, roomMinusZ } = getSideRooms(s, e);
       const matPlusZ = resolveWallMat(roomPlusZ);
       const matMinusZ = resolveWallMat(roomMinusZ);
+      const endPosRoom = !wall.exterior && e >= len - 0.01 ? getRoomAt(x2 + ux * 0.16, z2 + uz * 0.16) : null;
+      const endNegRoom = !wall.exterior && s <= 0.01 ? getRoomAt(x1 - ux * 0.16, z1 - uz * 0.16) : null;
+      const matEndPos = wall.exterior ? mats.trim : resolveWallMat(endPosRoom || roomPlusZ || roomMinusZ);
+      const matEndNeg = wall.exterior ? mats.trim : resolveWallMat(endNegRoom || roomPlusZ || roomMinusZ);
       const capMat = wall.exterior ? mats.trim : resolveWallMat(roomPlusZ || roomMinusZ);
 
       const mesh = new THREE.Mesh(
         new THREE.BoxGeometry(segLen, h, thick),
-        [capMat, capMat, capMat, capMat, matPlusZ, matMinusZ]
+        [matEndPos, matEndNeg, capMat, capMat, matPlusZ, matMinusZ]
       );
       mesh.position.set(x1 + ux * mid, yBot + h / 2, z1 + uz * mid);
       mesh.rotation.y = angle;
@@ -129,98 +227,92 @@ export function buildApartment(scene) {
       mesh.receiveShadow = true;
       root.add(mesh);
 
-      // Per-side skirting, wainscoting (bröstpanel), and crown moldings
-      const addSideTrim = (room, sideSign) => {
-        if (!room || room.outdoor) return;
-        const zOff = sideSign * (thick / 2 + 0.008);
+      emitTrimSide(s, e, segLen, mid, yBot, yTop, roomPlusZ, 1, -uz, ux, ux, uz, thick / 2, angle);
+      emitTrimSide(s, e, segLen, mid, yBot, yTop, roomMinusZ, -1, -uz, ux, ux, uz, thick / 2, angle);
 
-        // Skirting board
-        if (yBot < 0.05 && room.wallTheme !== 'bath_tile') {
-          const skirtH = room.id.startsWith('vardagsrum') ? 0.21 : 0.16;
-          const skirtMat = room.id === 'wc' ? mats.floors.terrazzo : mats.trim;
-          const skirt = new THREE.Mesh(
-            new THREE.BoxGeometry(segLen, skirtH, 0.018),
-            skirtMat
-          );
-          skirt.position.set(x1 + ux * mid - uz * zOff, skirtH / 2, z1 + uz * mid + ux * zOff);
-          skirt.rotation.y = angle;
-          skirt.receiveShadow = true;
-          root.add(skirt);
-        }
+      // Trim exposed wide interior masonry pier end-caps (e.g. WC pier facing East dining bay)
+      if (!wall.exterior && thick > 0.25) {
+        const capRot = Math.atan2(ux, uz);
+        for (const [isPosEnd, capRoom, endCoord] of [[true, endPosRoom, e], [false, endNegRoom, s]]) {
+          if (!capRoom || capRoom.outdoor) continue;
+          const sgn = isPosEnd ? 1 : -1;
+          const nX = sgn * ux;
+          const nZ = sgn * uz;
+          const cxEnd = x1 + ux * endCoord;
+          const czEnd = z1 + uz * endCoord;
+          if (yBot < 0.05 && capRoom.wallTheme === 'striped_wainscot') {
+            const wainH = Math.min(1.22, yTop);
+            const board = new THREE.Mesh(new THREE.BoxGeometry(thick, wainH - 0.18, 0.016), mats.trim);
+            board.position.set(cxEnd + nX * 0.008, 0.18 + (wainH - 0.18) / 2, czEnd + nZ * 0.008);
+            board.rotation.y = capRot;
+            root.add(board);
 
-        // Raised-panel wainscoting (bröstpanel) in VARDAGSRUM R (Photos 14, 16)
-        if (yBot < 0.05 && room.wallTheme === 'striped_wainscot') {
-          const wainH = 1.22;
-          const baseBoard = new THREE.Mesh(
-            new THREE.BoxGeometry(segLen, wainH - 0.18, 0.016),
-            mats.trim
-          );
-          baseBoard.position.set(
-            x1 + ux * mid - uz * (zOff * 1.0),
-            0.18 + (wainH - 0.18) / 2,
-            z1 + uz * mid + ux * (zOff * 1.0)
-          );
-          baseBoard.rotation.y = angle;
-          baseBoard.receiveShadow = true;
-          root.add(baseBoard);
+            const rail = new THREE.Mesh(new THREE.BoxGeometry(thick, 0.045, 0.032), mats.trim);
+            rail.position.set(cxEnd + nX * 0.016, wainH, czEnd + nZ * 0.016);
+            rail.rotation.y = capRot;
+            root.add(rail);
 
-          // Chair rail cap
-          const rail = new THREE.Mesh(
-            new THREE.BoxGeometry(segLen, 0.045, 0.032),
-            mats.trim
-          );
-          rail.position.set(
-            x1 + ux * mid - uz * (sideSign * (thick / 2 + 0.016)),
-            wainH,
-            z1 + uz * mid + ux * (sideSign * (thick / 2 + 0.016))
-          );
-          rail.rotation.y = angle;
-          root.add(rail);
+            const pFrame = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.14, thick - 0.12), 0.68, 0.012), mats.trim);
+            pFrame.position.set(cxEnd + nX * 0.020, 0.70, czEnd + nZ * 0.020);
+            pFrame.rotation.y = capRot;
+            root.add(pFrame);
 
-          // Vertical stiles & recessed panel frames every ~0.55m
-          const panelCount = Math.max(1, Math.floor(segLen / 0.52));
-          const step = segLen / panelCount;
-          for (let i = 0; i < panelCount; i++) {
-            const pMid = s + (i + 0.5) * step;
-            const pw = step - 0.10;
-            if (pw > 0.12) {
-              const pFrame = new THREE.Mesh(
-                new THREE.BoxGeometry(pw, 0.68, 0.012),
-                mats.trim
-              );
-              const pxOff = sideSign * (thick / 2 + 0.020);
-              pFrame.position.set(
-                x1 + ux * pMid - uz * pxOff,
-                0.70,
-                z1 + uz * pMid + ux * pxOff
-              );
-              pFrame.rotation.y = angle;
-              root.add(pFrame);
-            }
+            const skirt = new THREE.Mesh(new THREE.BoxGeometry(thick, 0.21, 0.018), mats.trim);
+            skirt.position.set(cxEnd + nX * 0.009, 0.105, czEnd + nZ * 0.009);
+            skirt.rotation.y = capRot;
+            root.add(skirt);
+          }
+          if (yTop > CEILING_HEIGHT - 0.05 && capRoom.id.startsWith('vardagsrum')) {
+            const crown = new THREE.Mesh(new THREE.BoxGeometry(thick, 0.16, 0.09), mats.trim);
+            crown.position.set(cxEnd + nX * 0.04, CEILING_HEIGHT - 0.08, czEnd + nZ * 0.04);
+            crown.rotation.y = capRot;
+            root.add(crown);
           }
         }
+      }
+    };
 
-        // Stepped crown molding at 3.50m ceiling (except plain bedrooms/bath)
-        if (yTop > CEILING_HEIGHT - 0.05 && !room.id.startsWith('sovrum') && room.id !== 'wcd') {
-          const crownH = room.id.startsWith('vardagsrum') ? 0.16 : 0.11;
-          const crownD = room.id.startsWith('vardagsrum') ? 0.09 : 0.05;
-          const crown = new THREE.Mesh(
-            new THREE.BoxGeometry(segLen, crownH, crownD),
-            mats.trim
-          );
-          const cOff = sideSign * (thick / 2 + crownD / 2 - 0.005);
-          crown.position.set(
-            x1 + ux * mid - uz * cOff,
-            CEILING_HEIGHT - crownH / 2,
-            z1 + uz * mid + ux * cOff
-          );
-          crown.rotation.y = angle;
-          root.add(crown);
+    // Split multi-room walls (e.g. ext-south) cleanly at interior room boundaries
+    const addWallBox = (s, e, yBot, yTop) => {
+      const segLen = e - s;
+      const h = yTop - yBot;
+      if (segLen <= 0.002 || h <= 0.002) return;
+      const stepSize = 0.10;
+      const nSteps = Math.max(1, Math.ceil(segLen / stepSize));
+      const dt = segLen / nSteps;
+      const samples = [];
+      for (let i = 0; i < nSteps; i++) {
+        const t = s + (i + 0.5) * dt;
+        const { roomPlusZ, roomMinusZ } = sampleSideRoomsAt(t);
+        samples.push({ start: s + i * dt, end: s + (i + 1) * dt, rP: roomPlusZ, rM: roomMinusZ });
+      }
+      // Smooth tiny <= 0.30m null seams at perpendicular partition T-junctions
+      for (const sideKey of ['rP', 'rM']) {
+        for (let i = 0; i < samples.length; i++) {
+          if (samples[i][sideKey]) continue;
+          let j = i;
+          while (j < samples.length && !samples[j][sideKey]) j++;
+          if ((j - i) * dt <= 0.32) {
+            const fill = (i > 0 ? samples[i - 1][sideKey] : null) || (j < samples.length ? samples[j][sideKey] : null);
+            if (fill) {
+              for (let k = i; k < j; k++) samples[k][sideKey] = fill;
+            }
+          }
+          i = j - 1;
         }
-      };
+      }
 
-      addSideTrim(roomPlusZ, 1);
-      addSideTrim(roomMinusZ, -1);
+      let cur = samples[0];
+      for (let i = 1; i < samples.length; i++) {
+        const nx = samples[i];
+        if ((nx.rP?.id || '') === (cur.rP?.id || '') && (nx.rM?.id || '') === (cur.rM?.id || '')) {
+          cur.end = nx.end;
+        } else {
+          emitWallSegment(cur.start, cur.end, yBot, yTop, cur.rP, cur.rM);
+          cur = nx;
+        }
+      }
+      emitWallSegment(cur.start, cur.end, yBot, yTop, cur.rP, cur.rM);
     };
 
     const addColliderRange = (s, e, trimStart = false, trimEnd = false) => {
