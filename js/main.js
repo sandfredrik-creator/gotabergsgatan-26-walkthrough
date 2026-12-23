@@ -3,7 +3,7 @@ import { buildApartment } from './apartmentBuilder.js';
 import { AutoTour } from './autoTour.js';
 import { resolveAllActorCollisions } from './collisionUtils.js';
 import { DogAgent } from './dogAgent.js';
-import { EYE_HEIGHT, getRoomAt } from './floorplan.js';
+import { EYE_HEIGHT, getRoomAt, getRoomMeasurements } from './floorplan.js';
 import { FurnitureManager } from './furnitureManager.js';
 import { Minimap } from './minimap.js';
 import { Planner2D } from './planner2D.js';
@@ -56,6 +56,8 @@ const btnCompactFurnish = document.getElementById('btn-compact-furnish');
 const btnCompactMap = document.getElementById('btn-compact-map');
 const btnHudMenu = document.getElementById('btn-hud-menu');
 const btnGrid = document.getElementById('btn-grid');
+const btnMeasurements = document.getElementById('btn-measurements');
+const btnPlannerMeasures = document.getElementById('btn-planner-measures');
 const btnPaintings = document.getElementById('btn-paintings');
 const btnSound = document.getElementById('btn-sound');
 const btnArrowMode = document.getElementById('btn-arrow-mode');
@@ -787,6 +789,7 @@ btnShoppingCopy.addEventListener('click', async () => {
 btnFurnish2D.addEventListener('click', openPlanner);
 document.getElementById('btn-walk-3d').addEventListener('click', () => planner.close());
 document.getElementById('btn-planner-snap').addEventListener('click', () => planner.cycleSnapMode());
+btnPlannerMeasures.addEventListener('click', () => toggleMeasurements());
 document.getElementById('btn-planner-fit').addEventListener('click', () => {
   planner.fitView();
   planner.render();
@@ -1108,6 +1111,33 @@ function toggleGrid() {
 }
 btnGrid.addEventListener('click', toggleGrid);
 
+function updateRoomBadge(room) {
+  if (!room) {
+    roomNameEl.textContent = 'OUTSIDE';
+    return;
+  }
+  if (apartment.measurementsGroup.visible) {
+    const m = getRoomMeasurements(room);
+    if (m) {
+      roomNameEl.textContent = `${room.name} · ${m.widthM.toFixed(2)}×${m.depthM.toFixed(2)} m (${m.areaSqm.toFixed(1)} m²)`;
+      return;
+    }
+  }
+  roomNameEl.textContent = room.name;
+}
+
+function toggleMeasurements() {
+  const next = !apartment.measurementsGroup.visible;
+  apartment.measurementsGroup.visible = next;
+  btnMeasurements.classList.toggle('active', next);
+  btnMeasurements.textContent = next ? 'Measures: On' : 'Measures';
+  btnPlannerMeasures.classList.toggle('active', next);
+  btnPlannerMeasures.textContent = next ? 'Measures: On' : 'Measures';
+  planner.setShowMeasurements(next);
+  updateRoomBadge(getRoomAt(camera.position.x, camera.position.z));
+}
+btnMeasurements.addEventListener('click', toggleMeasurements);
+
 function togglePaintings() {
   apartment.paintingsGroup.visible = !apartment.paintingsGroup.visible;
   btnPaintings.classList.toggle('active', apartment.paintingsGroup.visible);
@@ -1166,6 +1196,11 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'Escape' && shoppingList.isOpen) {
     shoppingList.close();
+    return;
+  }
+  if (e.code === 'KeyI') {
+    e.preventDefault();
+    toggleMeasurements();
     return;
   }
   if (e.code === 'KeyF') {
@@ -1318,7 +1353,7 @@ function animate(now) {
   const roomChanged = roomId !== lastRoomId;
   if (roomChanged) {
     lastRoomId = roomId;
-    roomNameEl.textContent = room ? room.name : 'OUTSIDE';
+    updateRoomBadge(room);
   }
 
   minimapAccum += dt;

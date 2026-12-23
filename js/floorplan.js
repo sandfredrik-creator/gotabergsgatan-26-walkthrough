@@ -742,6 +742,54 @@ export function getRoomAt(x, z) {
   return null;
 }
 
+export function getRoomMeasurements(room) {
+  if (!room?.polygon || room.polygon.length < 3) return null;
+  const poly = room.polygon;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  let areaTwice = 0;
+
+  for (let i = 0; i < poly.length; i++) {
+    const [x1, z1] = poly[i];
+    const [x2, z2] = poly[(i + 1) % poly.length];
+    if (x1 < minX) minX = x1;
+    if (x1 > maxX) maxX = x1;
+    if (z1 < minZ) minZ = z1;
+    if (z1 > maxZ) maxZ = z1;
+    areaTwice += x1 * z2 - x2 * z1;
+  }
+
+  const edges = [];
+  for (let i = 0; i < poly.length; i++) {
+    const p1 = poly[i];
+    const p2 = poly[(i + 1) % poly.length];
+    const dx = p2[0] - p1[0];
+    const dz = p2[1] - p1[1];
+    const len = Math.hypot(dx, dz);
+    if (len < 0.85) continue;
+    const ux = dx / len;
+    const uz = dz / len;
+    let nx = -uz;
+    let nz = ux;
+    const mx = (p1[0] + p2[0]) * 0.5;
+    const mz = (p1[1] + p2[1]) * 0.5;
+    if (!pointInPolygon(mx + nx * 0.05, mz + nz * 0.05, poly)) {
+      nx = -nx;
+      nz = -nz;
+    }
+    edges.push({ p1, p2, ux, uz, nx, nz, lengthM: len });
+  }
+
+  return {
+    widthM: maxX - minX,
+    depthM: maxZ - minZ,
+    areaSqm: Math.abs(areaTwice) * 0.5,
+    edges,
+  };
+}
+
 export function getBoundingBox() {
   return {
     minX: -2.35,

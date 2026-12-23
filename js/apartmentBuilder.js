@@ -10,6 +10,7 @@ import {
   WALLS,
   getBoundingBox,
   getRoomAt,
+  getRoomMeasurements,
 } from './floorplan.js';
 import { createMaterials } from './textures.js';
 
@@ -419,6 +420,10 @@ export function buildApartment(scene) {
   scaleGrid.visible = false;
   root.add(scaleGrid);
 
+  const measurementsGroup = buildRoomMeasurements();
+  measurementsGroup.visible = false;
+  root.add(measurementsGroup);
+
   const paintingsGroup = buildWallPaintings();
   root.add(paintingsGroup);
 
@@ -436,6 +441,7 @@ export function buildApartment(scene) {
     lightingRefs,
     paintingsGroup,
     scaleGrid,
+    measurementsGroup,
   };
 }
 
@@ -1660,6 +1666,116 @@ function buildScaleGrid() {
   const geo = new THREE.BufferGeometry().setFromPoints(points);
   const mat = new THREE.LineBasicMaterial({ color: 0x2563eb, transparent: true, opacity: 0.42 });
   return new THREE.LineSegments(geo, mat);
+}
+
+function makeMeasurementLabelTex(text, subText = null) {
+  const c = document.createElement('canvas');
+  c.width = subText ? 512 : 256;
+  c.height = subText ? 160 : 88;
+  const ctx = c.getContext('2d');
+
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.roundRect(6, 6, c.width - 12, c.height - 12, subText ? 26 : 18);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  if (subText) {
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = 'bold 34px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText(text, c.width / 2, 54);
+    ctx.fillStyle = '#7dd3fc';
+    ctx.font = 'bold 38px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText(subText, c.width / 2, 110);
+  } else {
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 44px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText(text, c.width / 2, c.height / 2 + 2);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function buildRoomMeasurements() {
+  const group = new THREE.Group();
+  group.name = 'RoomMeasurementsGroup';
+  const linePts = [];
+  const lineY = 0.024;
+  const labelY = 0.027;
+  const inset = 0.22;
+  const trim = 0.16;
+
+  for (const room of ROOMS) {
+    const m = getRoomMeasurements(room);
+    if (!m) continue;
+
+    for (const edge of m.edges) {
+      const usableLen = edge.lengthM - trim * 2;
+      if (usableLen < 0.35) continue;
+
+      const ox = edge.nx * inset;
+      const oz = edge.nz * inset;
+      const ax = edge.p1[0] + edge.ux * trim + ox;
+      const az = edge.p1[1] + edge.uz * trim + oz;
+      const bx = edge.p2[0] - edge.ux * trim + ox;
+      const bz = edge.p2[1] - edge.uz * trim + oz;
+
+      // Dimension line & end ticks parallel to wall face
+      linePts.push(new THREE.Vector3(ax, lineY, az), new THREE.Vector3(bx, lineY, bz));
+      for (const [ex, ez] of [[ax, az], [bx, bz]]) {
+        linePts.push(
+          new THREE.Vector3(ex - edge.nx * 0.075, lineY, ez - edge.nz * 0.075),
+          new THREE.Vector3(ex + edge.nx * 0.075, lineY, ez + edge.nz * 0.075)
+        );
+      }
+
+      // Flat floor meter badge aligned along the wall
+      const tex = makeMeasurementLabelTex(`${edge.lengthM.toFixed(2)} m`);
+      const mat = new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+      });
+      const plane = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.21), mat);
+      plane.position.set((ax + bx) * 0.5, labelY, (az + bz) * 0.5);
+      plane.rotation.order = 'YXZ';
+      let rotY = Math.atan2(-edge.uz, edge.ux);
+      if (edge.ux < -0.1 || (Math.abs(edge.ux) <= 0.1 && edge.uz < 0)) {
+        rotY += Math.PI;
+      }
+      plane.rotation.y = rotY;
+      plane.rotation.x = -Math.PI / 2;
+      group.add(plane);
+    }
+
+    // Overhead room dimension summary badge readable above furniture
+    const shortTitle = (room.shortName || room.name).replace(/\n/g, ' ');
+    const dimsText = `${m.widthM.toFixed(2)} × ${m.depthM.toFixed(2)} m · ${m.areaSqm.toFixed(1)} m²`;
+    const spriteTex = makeMeasurementLabelTex(shortTitle, dimsText);
+    const spriteMat = new THREE.SpriteMaterial({
+      map: spriteTex,
+      transparent: true,
+      depthWrite: false,
+    });
+    const sprite = new THREE.Sprite(spriteMat);
+    const smallRoom = room.id === 'wc' || room.id === 'entre' || room.id === 'balkong' || room.id === 'sovrum-r';
+    sprite.scale.set(smallRoom ? 1.15 : 1.58, smallRoom ? 0.36 : 0.49, 1);
+    sprite.position.set(room.labelPos[0], 2.66, room.labelPos[1]);
+    group.add(sprite);
+  }
+
+  const lineGeo = new THREE.BufferGeometry().setFromPoints(linePts);
+  const lineMat = new THREE.LineBasicMaterial({ color: 0x0284c7, transparent: true, opacity: 0.92 });
+  group.add(new THREE.LineSegments(lineGeo, lineMat));
+  return group;
 }
 
 function buildWallContactAO(root) {

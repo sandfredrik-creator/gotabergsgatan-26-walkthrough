@@ -5,6 +5,7 @@ import {
   ROOMS,
   WALLS,
   getBoundingBox,
+  getRoomMeasurements,
 } from './floorplan.js';
 import { MIO_CATALOG, MIO_CATEGORIES, estimateItemPrice, formatPriceSek, getCatalogItem } from './mioCatalog.js';
 
@@ -31,6 +32,7 @@ export class Planner2D {
     this.searchQuery = '';
     this.snapMode = 'wall'; // 'wall' | 'grid1m' | 'free'
     this.showGrid = true;
+    this.showMeasurements = false;
 
     this.selectedUid = null;
     this.dragState = null; // { mode: 'move'|'rotate'|'pan', ... }
@@ -136,6 +138,11 @@ export class Planner2D {
       free: 'Snap: Free',
     };
     if (this.snapBtnEl) this.snapBtnEl.textContent = labels[next];
+    this.render();
+  }
+
+  setShowMeasurements(show) {
+    this.showMeasurements = Boolean(show);
     this.render();
   }
 
@@ -1260,6 +1267,11 @@ export class Planner2D {
       }
     }
 
+    // 6b. Room Measurement Indicators (meters & m²) when toggled on
+    if (this.showMeasurements) {
+      this.drawRoomMeasurements(ctx, scale);
+    }
+
     // 7. Player Marker (double-click anywhere to reposition 3D start!)
     if (this.getPlayerState) {
       const p = this.getPlayerState();
@@ -1282,6 +1294,72 @@ export class Planner2D {
       ctx.stroke();
     }
 
+    ctx.restore();
+  }
+
+  drawRoomMeasurements(ctx, scale) {
+    ctx.save();
+    const inset = 0.24;
+    const trim = 0.16;
+    for (const room of ROOMS) {
+      const m = getRoomMeasurements(room);
+      if (!m) continue;
+
+      ctx.strokeStyle = '#0284c7';
+      ctx.lineWidth = 1.4;
+      for (const edge of m.edges) {
+        if (edge.lengthM - trim * 2 < 0.35) continue;
+        const ox = edge.nx * inset;
+        const oz = edge.nz * inset;
+        const ax = edge.p1[0] + edge.ux * trim + ox;
+        const az = edge.p1[1] + edge.uz * trim + oz;
+        const bx = edge.p2[0] - edge.ux * trim + ox;
+        const bz = edge.p2[1] - edge.uz * trim + oz;
+        const [sax, say] = this.worldToScreen(ax, az);
+        const [sbx, sby] = this.worldToScreen(bx, bz);
+
+        ctx.beginPath();
+        ctx.moveTo(sax, say);
+        ctx.lineTo(sbx, sby);
+        ctx.stroke();
+
+        // End ticks
+        for (const [ex, ez] of [[ax, az], [bx, bz]]) {
+          const [tx0, ty0] = this.worldToScreen(ex - edge.nx * 0.08, ez - edge.nz * 0.08);
+          const [tx1, ty1] = this.worldToScreen(ex + edge.nx * 0.08, ez + edge.nz * 0.08);
+          ctx.beginPath();
+          ctx.moveTo(tx0, ty0);
+          ctx.lineTo(tx1, ty1);
+          ctx.stroke();
+        }
+
+        // Meter text pill at midpoint
+        const mx = (sax + sbx) * 0.5;
+        const my = (say + sby) * 0.5;
+        const label = `${edge.lengthM.toFixed(2)} m`;
+        ctx.font = `bold ${Math.max(8, Math.min(11, scale * 0.23))}px sans-serif`;
+        const tw = ctx.measureText(label).width + 8;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.90)';
+        ctx.fillRect(mx - tw / 2, my - 7, tw, 14);
+        ctx.fillStyle = '#0369a1';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, mx, my);
+      }
+
+      // Room W × D m & m² summary below room label
+      const [lx, ly] = this.worldToScreen(room.labelPos[0], room.labelPos[1]);
+      const summary = `${m.widthM.toFixed(2)}×${m.depthM.toFixed(2)} m · ${m.areaSqm.toFixed(1)} m²`;
+      ctx.font = `600 ${Math.max(7.5, Math.min(10.5, scale * 0.21))}px sans-serif`;
+      const sw = ctx.measureText(summary).width + 10;
+      const sy = ly + 15;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+      ctx.fillRect(lx - sw / 2, sy - 7, sw, 14);
+      ctx.fillStyle = '#7dd3fc';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(summary, lx, sy);
+    }
     ctx.restore();
   }
 
