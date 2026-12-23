@@ -112,7 +112,7 @@ const CHAT_PHRASES = [
 
 const MINGLE_HUBS = [
   { id: 'livLCenter', wpId: 'livLWindow', x: 1.45, z: -1.45, rx: 0.85, rz: 0.85 },
-  { id: 'livRCenter', wpId: 'livRNorth', x: 9.85, z: -5.45, rx: 0.85, rz: 0.65 },
+  { id: 'livRCenter', wpId: 'livRNorth', x: 9.85, z: -5.70, rx: 0.85, rz: 0.45 },
   { id: 'kokCenter', wpId: 'kokCenter', x: 4.35, z: -7.45, rx: 0.85, rz: 0.85 },
   { id: 'sov1Center', wpId: 'sov1Center', x: 14.55, z: -5.40, rx: 0.80, rz: 0.65 },
   { id: 'sov2Center', wpId: 'sov2Center', x: 17.45, z: -3.45, rx: 0.45, rz: 0.65 },
