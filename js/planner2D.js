@@ -1,7 +1,7 @@
 import {
   BALCONY,
   FIXTURES,
-  MODULE,
+  GRID_STEP,
   ROOMS,
   WALLS,
   getBoundingBox,
@@ -29,7 +29,7 @@ export class Planner2D {
     this.activeBrand = 'all';
     this.activeCategory = 'all';
     this.searchQuery = '';
-    this.snapMode = 'wall'; // 'wall' | 'grid60' | 'free'
+    this.snapMode = 'wall'; // 'wall' | 'grid1m' | 'free'
     this.showGrid = true;
 
     this.selectedUid = null;
@@ -127,12 +127,12 @@ export class Planner2D {
   }
 
   cycleSnapMode() {
-    const order = ['wall', 'grid60', 'free'];
+    const order = ['wall', 'grid1m', 'free'];
     const next = order[(order.indexOf(this.snapMode) + 1) % order.length];
     this.snapMode = next;
     const labels = {
       wall: 'Snap: Wall + 10cm',
-      grid60: 'Snap: 60cm Grid',
+      grid1m: 'Snap: 1m Grid',
       free: 'Snap: Free',
     };
     if (this.snapBtnEl) this.snapBtnEl.textContent = labels[next];
@@ -191,10 +191,10 @@ export class Planner2D {
 
     if (this.snapMode === 'free') return [wx, wz, null];
 
-    if (this.snapMode === 'grid60') {
+    if (this.snapMode === 'grid1m') {
       return [
-        Math.round(wx / MODULE) * MODULE,
-        Math.round(wz / MODULE) * MODULE,
+        Math.round(wx / GRID_STEP) * GRID_STEP,
+        Math.round(wz / GRID_STEP) * GRID_STEP,
         null,
       ];
     }
@@ -762,7 +762,7 @@ export class Planner2D {
         const angleRad = Math.atan2(wx - item.x, -(wz - item.z));
         let deg = (angleRad * 180) / Math.PI;
         if (!freeSnap) {
-          const step = this.snapMode === 'grid60' ? 90 : 15;
+          const step = this.snapMode === 'grid1m' ? 90 : 15;
           deg = Math.round(deg / step) * step;
         } else {
           deg = Math.round(deg);
@@ -939,11 +939,11 @@ export class Planner2D {
         this.deleteSelected();
       } else if (e.code === 'KeyR' || e.code === 'KeyE') {
         e.preventDefault();
-        const step = this.snapMode === 'grid60' ? 90 : 15;
+        const step = this.snapMode === 'grid1m' ? 90 : 15;
         this.rotateSelected(e.shiftKey ? -step : step);
       } else if (e.code === 'KeyQ') {
         e.preventDefault();
-        const step = this.snapMode === 'grid60' ? 90 : 15;
+        const step = this.snapMode === 'grid1m' ? 90 : 15;
         this.rotateSelected(-step);
       } else if (e.code === 'KeyD' && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
@@ -987,18 +987,18 @@ export class Planner2D {
       ctx.fill();
     }
 
-    // 2. 60cm Module Grid
+    // 2. 1m Scale Grid
     if (this.showGrid) {
-      ctx.strokeStyle = this.snapMode === 'grid60' ? 'rgba(37, 99, 235, 0.22)' : 'rgba(148, 163, 184, 0.22)';
+      ctx.strokeStyle = this.snapMode === 'grid1m' ? 'rgba(37, 99, 235, 0.22)' : 'rgba(148, 163, 184, 0.22)';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      for (let x = Math.floor(this.bbox.minX / MODULE) * MODULE; x <= this.bbox.maxX; x += MODULE) {
+      for (let x = Math.floor(this.bbox.minX / GRID_STEP) * GRID_STEP; x <= this.bbox.maxX; x += GRID_STEP) {
         const [sx0, sy0] = this.worldToScreen(x, this.bbox.minZ);
         const [sx1, sy1] = this.worldToScreen(x, this.bbox.maxZ);
         ctx.moveTo(sx0, sy0);
         ctx.lineTo(sx1, sy1);
       }
-      for (let z = Math.floor(this.bbox.minZ / MODULE) * MODULE; z <= this.bbox.maxZ; z += MODULE) {
+      for (let z = Math.floor(this.bbox.minZ / GRID_STEP) * GRID_STEP; z <= this.bbox.maxZ; z += GRID_STEP) {
         const [sx0, sy0] = this.worldToScreen(this.bbox.minX, z);
         const [sx1, sy1] = this.worldToScreen(this.bbox.maxX, z);
         ctx.moveTo(sx0, sy0);

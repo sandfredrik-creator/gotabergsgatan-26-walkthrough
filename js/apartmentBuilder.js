@@ -4,6 +4,7 @@ import {
   BALCONY,
   CEILING_HEIGHT,
   FIXTURES,
+  GRID_STEP,
   MODULE,
   ROOMS,
   WALLS,
@@ -297,7 +298,7 @@ export function buildApartment(scene) {
     buildFixture(root, mats, fix, boxColliders, wallColliders, interactiveCabinets, lightingRefs);
   }
 
-  // --- 4. CEILING LIGHTS, 3-SPOTLIGHT ROWS & 60cm SCALE GRID ---
+  // --- 4. CEILING LIGHTS, 3-SPOTLIGHT ROWS & 1m SCALE GRID ---
   const lightPositions = [
     [3.10, -7.92, 1.35, false],  // KÖK
     [3.80, -2.81, 1.50, false],  // VARDAGSRUM L
@@ -1643,16 +1644,16 @@ function buildFixture(root, mats, fix, boxColliders, wallColliders, interactiveC
 function buildScaleGrid() {
   const bbox = getBoundingBox();
   const points = [];
-  const xStart = Math.floor(bbox.minX / MODULE) * MODULE;
-  const xEnd = Math.ceil(bbox.maxX / MODULE) * MODULE;
-  const zStart = Math.floor(bbox.minZ / MODULE) * MODULE;
-  const zEnd = Math.ceil(bbox.maxZ / MODULE) * MODULE;
+  const xStart = Math.floor(bbox.minX / GRID_STEP) * GRID_STEP;
+  const xEnd = Math.ceil(bbox.maxX / GRID_STEP) * GRID_STEP;
+  const zStart = Math.floor(bbox.minZ / GRID_STEP) * GRID_STEP;
+  const zEnd = Math.ceil(bbox.maxZ / GRID_STEP) * GRID_STEP;
   const y = 0.008;
 
-  for (let x = xStart; x <= xEnd + 1e-4; x += MODULE) {
+  for (let x = xStart; x <= xEnd + 1e-4; x += GRID_STEP) {
     points.push(new THREE.Vector3(x, y, zStart), new THREE.Vector3(x, y, zEnd));
   }
-  for (let z = zStart; z <= zEnd + 1e-4; z += MODULE) {
+  for (let z = zStart; z <= zEnd + 1e-4; z += GRID_STEP) {
     points.push(new THREE.Vector3(xStart, y, z), new THREE.Vector3(xEnd, y, z));
   }
 

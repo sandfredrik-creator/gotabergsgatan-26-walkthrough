@@ -7,6 +7,7 @@
 
 export const PLAN_AREA_SQM = 161;
 export const MODULE = 0.60;
+export const GRID_STEP = 1.0;
 export const CEILING_HEIGHT = 3.50;
 export const EYE_HEIGHT = 1.65;
 export const PLAYER_RADIUS = 0.18;
