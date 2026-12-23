@@ -26,8 +26,8 @@ export const WALLS = [
   // South exterior wall (continuous straight wall from West corner to WC/D East corner)
   {
     id: 'ext-south',
-    p1: [-0.40, 0.20],
-    p2: [20.78, 0.20],
+    p1: [0.00, 0.20],
+    p2: [20.38, 0.20],
     thickness: WALL_EXT,
     exterior: true,
     openings: [],
@@ -67,8 +67,8 @@ export const WALLS = [
   // North exterior wall of KÖK
   {
     id: 'ext-kok-north',
-    p1: [-0.40, -10.28],
-    p2: [6.35, -10.28],
+    p1: [0.00, -10.28],
+    p2: [5.95, -10.28],
     thickness: WALL_EXT,
     exterior: true,
     openings: [],
@@ -87,8 +87,8 @@ export const WALLS = [
   // ENTRÉ North wall (above stairwell landing)
   {
     id: 'ext-entre-north',
-    p1: [5.95, -11.85],
-    p2: [7.28, -11.85],
+    p1: [6.35, -11.85],
+    p2: [7.18, -11.85],
     thickness: WALL_EXT,
     exterior: true,
     openings: [],
@@ -118,11 +118,21 @@ export const WALLS = [
     ],
   },
 
+  // ENTRÉ East stairwell wall (connecting diagonal entrance wall down to HALL North wall)
+  {
+    id: 'ext-entre-east',
+    p1: [8.29, -10.48],
+    p2: [8.29, -9.61],
+    thickness: WALL_EXT,
+    exterior: true,
+    openings: [],
+  },
+
   // Stairwell South wall behind HALL corridor
   {
     id: 'ext-hall-north',
-    p1: [8.20, -9.41],
-    p2: [10.79, -9.41],
+    p1: [8.09, -9.41],
+    p2: [10.69, -9.41],
     thickness: WALL_EXT,
     exterior: true,
     openings: [],
@@ -198,7 +208,7 @@ export const WALLS = [
   // East exterior wall of SOVRUM (East)
   {
     id: 'ext-sovrum-east',
-    p1: [19.16, -6.93],
+    p1: [19.16, -6.53],
     p2: [19.16, -3.30],
     thickness: WALL_EXT,
     exterior: true,
@@ -218,8 +228,8 @@ export const WALLS = [
   // Step-out North exterior wall of WC/D
   {
     id: 'ext-wcd-step',
-    p1: [19.06, -2.17],
-    p2: [20.78, -2.17],
+    p1: [19.36, -2.17],
+    p2: [20.38, -2.17],
     thickness: WALL_EXT,
     exterior: true,
     openings: [],
@@ -239,7 +249,7 @@ export const WALLS = [
   // Wall between KÖK and HALL
   {
     id: 'int-kok-east',
-    p1: [6.28, -5.70],
+    p1: [6.28, -5.77],
     p2: [6.28, -10.08],
     thickness: WALL_INT,
     exterior: false,
@@ -248,8 +258,8 @@ export const WALLS = [
         type: 'door',
         id: 'door-kok-hall',
         label: 'Kitchen-Hall Door',
-        start: 0.30,
-        end: 1.31,
+        start: 0.23,
+        end: 1.24,
         sill: 0,
         top: DOOR_HEIGHT,
         hinge: 'end',
@@ -263,7 +273,7 @@ export const WALLS = [
   {
     id: 'int-kok-south',
     p1: [0.00, -5.70],
-    p2: [7.68, -5.70],
+    p2: [7.61, -5.70],
     thickness: WALL_INT,
     exterior: false,
     openings: [
@@ -300,7 +310,7 @@ export const WALLS = [
   {
     id: 'int-living-spine',
     p1: [7.68, 0.00],
-    p2: [7.68, -7.25],
+    p2: [7.68, -7.18],
     thickness: WALL_INT,
     exterior: false,
     openings: [
@@ -336,8 +346,8 @@ export const WALLS = [
   // Partition between HALL corridor and VARDAGSRUM R
   {
     id: 'int-hall-south-h',
-    p1: [7.68, -7.25],
-    p2: [10.88, -7.25],
+    p1: [7.61, -7.25],
+    p2: [10.48, -7.25],
     thickness: WALL_INT,
     exterior: false,
     openings: [],
@@ -356,8 +366,8 @@ export const WALLS = [
   // WC Left partition wall
   {
     id: 'int-wc-left',
-    p1: [10.74, -9.25],
-    p2: [10.74, -7.50],
+    p1: [10.74, -9.21],
+    p2: [10.74, -7.89],
     thickness: WALL_THIN,
     exterior: false,
     openings: [
@@ -365,8 +375,8 @@ export const WALLS = [
         type: 'door',
         id: 'door-wc',
         label: 'WC Door',
-        start: 0.18,
-        end: 1.13,
+        start: 0.14,
+        end: 1.09,
         sill: 0,
         top: DOOR_HEIGHT,
         hinge: 'end',
@@ -379,7 +389,7 @@ export const WALLS = [
   // WC Bottom wall connecting pier to courtyard exterior corner
   {
     id: 'int-wc-bottom',
-    p1: [10.69, -7.94],
+    p1: [11.08, -7.94],
     p2: [12.17, -7.94],
     thickness: WALL_THIN,
     exterior: false,
@@ -412,8 +422,8 @@ export const WALLS = [
   // Partition between PASSAGE / WC/D and SOVRUM L / SOVRUM R
   {
     id: 'int-passage-north',
-    p1: [12.93, -2.23],
-    p2: [18.09, -2.23],
+    p1: [13.00, -2.23],
+    p2: [18.05, -2.23],
     thickness: WALL_INT,
     exterior: false,
     openings: [
@@ -421,8 +431,8 @@ export const WALLS = [
         type: 'door',
         id: 'door-sovrum-1',
         label: 'Bedroom 1 Door',
-        start: 0.76,
-        end: 1.84,
+        start: 0.69,
+        end: 1.77,
         sill: 0,
         top: DOOR_HEIGHT,
         hinge: 'start',
@@ -433,8 +443,8 @@ export const WALLS = [
         type: 'door',
         id: 'door-sovrum-2',
         label: 'Bedroom 2 Door',
-        start: 3.83,
-        end: 4.79,
+        start: 3.76,
+        end: 4.72,
         sill: 0,
         top: DOOR_HEIGHT,
         hinge: 'end',
@@ -447,8 +457,8 @@ export const WALLS = [
   // Partition between SOVRUM L (wide) and SOVRUM R (narrow)
   {
     id: 'int-sovrum-div',
-    p1: [16.62, -2.23],
-    p2: [16.62, -6.73],
+    p1: [16.62, -2.30],
+    p2: [16.62, -6.53],
     thickness: WALL_INT,
     exterior: false,
     openings: [],
@@ -458,7 +468,7 @@ export const WALLS = [
   {
     id: 'int-wcd-west',
     p1: [17.78, 0.00],
-    p2: [17.78, -2.23],
+    p2: [17.78, -2.16],
     thickness: WALL_THIN,
     exterior: false,
     openings: [
