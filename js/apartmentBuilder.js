@@ -519,6 +519,9 @@ export function buildApartment(scene) {
   const paintingsGroup = buildWallPaintings();
   root.add(paintingsGroup);
 
+  const curtainsGroup = buildWindowCurtains(mats);
+  root.add(curtainsGroup);
+
   // --- 6. EXTERIOR GROUND & HISTORIC NORDIC COURTYARD/STREET ---
   buildExteriorEnvironment(root, mats, lightingRefs);
 
@@ -532,6 +535,7 @@ export function buildApartment(scene) {
     interactiveCabinets,
     lightingRefs,
     paintingsGroup,
+    curtainsGroup,
     scaleGrid,
     measurementsGroup,
   };
@@ -1867,6 +1871,109 @@ function buildRoomMeasurements() {
   const lineGeo = new THREE.BufferGeometry().setFromPoints(linePts);
   const lineMat = new THREE.LineBasicMaterial({ color: 0x0284c7, transparent: true, opacity: 0.92 });
   group.add(new THREE.LineSegments(lineGeo, lineMat));
+  return group;
+}
+
+function buildWindowCurtains(mats) {
+  const group = new THREE.Group();
+  group.name = 'WindowCurtainsGroup';
+
+  // Soft sheer Nordic linen fabric texture
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#f8f5ed';
+  ctx.fillRect(0, 0, 64, 64);
+  ctx.fillStyle = 'rgba(210, 200, 182, 0.22)';
+  for (let i = 0; i < 64; i += 2) {
+    ctx.fillRect(i, 0, 1, 64);
+    if (i % 4 === 0) ctx.fillRect(0, i, 64, 1);
+  }
+  const linenTex = new THREE.CanvasTexture(c);
+  linenTex.colorSpace = THREE.SRGBColorSpace;
+  linenTex.wrapS = THREE.RepeatWrapping;
+  linenTex.wrapT = THREE.RepeatWrapping;
+  linenTex.repeat.set(6, 22);
+
+  const curtainMat = new THREE.MeshPhysicalMaterial({
+    map: linenTex,
+    color: 0xfbf9f3,
+    roughness: 0.88,
+    metalness: 0.0,
+    sheen: 0.55,
+    sheenRoughness: 0.72,
+    sheenColor: new THREE.Color(0xffffff),
+    transparent: true,
+    opacity: 0.88,
+    side: THREE.DoubleSide,
+  });
+
+  const makePleatedPanelGeo = (panelW, panelH) => {
+    const geo = new THREE.PlaneGeometry(panelW, panelH, 18, 1);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const px = pos.getX(i);
+      const t = (px + panelW / 2) / panelW;
+      const py = pos.getY(i);
+      const heightFactor = 0.75 + 0.25 * (1 - (py + panelH / 2) / panelH);
+      pos.setZ(i, Math.sin(t * Math.PI * 7) * 0.032 * heightFactor);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  };
+
+  const trackMat = new THREE.MeshStandardMaterial({ color: 0xf1f0ec, roughness: 0.35, metalness: 0.25 });
+  const rodH = CEILING_HEIGHT - 0.016;
+  const curtainH = CEILING_HEIGHT - 0.028;
+
+  for (const wall of WALLS) {
+    // Exclude bathroom window (ext-wc-east) and all doors (including door-balcony)
+    if (wall.id === 'ext-wc-east') continue;
+    const windows = (wall.openings || []).filter((op) => op.type === 'window');
+    if (windows.length === 0) continue;
+
+    const [x1, z1] = wall.p1;
+    const [x2, z2] = wall.p2;
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const len = Math.hypot(dx, dz);
+    if (len < 1e-4) continue;
+    const ux = dx / len;
+    const uz = dz / len;
+    const angle = Math.atan2(-uz, ux);
+    const zInRoom = wall.thickness / 2 + 0.135;
+
+    for (const op of windows) {
+      const w = op.end - op.start;
+      const mid = (op.start + op.end) / 2;
+      const cg = new THREE.Group();
+      cg.position.set(x1 + ux * mid, 0, z1 + uz * mid);
+      cg.rotation.y = angle;
+
+      const panelW = Math.min(0.40, Math.max(0.28, w * 0.27));
+      const overhang = 0.12;
+      const trackW = w + overhang * 2;
+
+      // Slim ceiling curtain track spanning across window
+      const track = new THREE.Mesh(new THREE.BoxGeometry(trackW, 0.022, 0.026), trackMat);
+      track.position.set(0, rodH, zInRoom);
+      cg.add(track);
+
+      // Left & right full ceiling-to-floor pleated curtain panels
+      const panelGeo = makePleatedPanelGeo(panelW, curtainH);
+      const panelCenterOffset = w / 2 + overhang - panelW / 2;
+      for (const sx of [-1, 1]) {
+        const panel = new THREE.Mesh(panelGeo, curtainMat);
+        panel.position.set(sx * panelCenterOffset, curtainH / 2 + 0.004, zInRoom);
+        panel.receiveShadow = true;
+        cg.add(panel);
+      }
+
+      group.add(cg);
+    }
+  }
+
   return group;
 }
 

@@ -63,6 +63,7 @@ const btnTape = document.getElementById('btn-tape');
 const btnPlannerTape = document.getElementById('btn-planner-tape');
 const plannerTapeReadoutEl = document.getElementById('planner-tape-readout');
 const btnPaintings = document.getElementById('btn-paintings');
+const btnCurtains = document.getElementById('btn-curtains');
 const btnSound = document.getElementById('btn-sound');
 const btnArrowMode = document.getElementById('btn-arrow-mode');
 const btnMinimap = document.getElementById('btn-minimap');
@@ -1333,6 +1334,13 @@ function togglePaintings() {
 }
 btnPaintings.addEventListener('click', togglePaintings);
 
+function toggleCurtains() {
+  apartment.curtainsGroup.visible = !apartment.curtainsGroup.visible;
+  btnCurtains.classList.toggle('active', apartment.curtainsGroup.visible);
+  btnCurtains.textContent = apartment.curtainsGroup.visible ? 'Curtains: On' : 'Curtains: Off';
+}
+btnCurtains.addEventListener('click', toggleCurtains);
+
 btnArrowMode.addEventListener('click', () => controller.toggleArrowMode());
 
 function toggleMinimap() {
@@ -1461,6 +1469,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyG') toggleGrid();
   if (e.code === 'KeyK') togglePaintings();
+  if (e.code === 'KeyO') toggleCurtains();
   if (e.code === 'KeyV') soundEngine.toggle();
   if (e.code === 'KeyN') {
     const order = ['day', 'evening', 'night'];
