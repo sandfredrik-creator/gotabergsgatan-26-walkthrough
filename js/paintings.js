@@ -207,9 +207,6 @@ const PAINTING_SPECS = [
   { x: 12.85, y: 1.72, z: -3.45, rotY: -Math.PI / 2, w: 0.66, h: 0.90, motif: 'linen_study_b', frameHex: '#26282c', mat: true },
   { x: 9.30, y: 1.72, z: -7.17, rotY: 0, w: 0.94, h: 0.72, motif: 'nordic_meadow', frameHex: '#8d6b47', mat: true },
 
-  // Hall (HALL)
-  { x: 9.35, y: 1.66, z: -9.20, rotY: 0, w: 0.98, h: 0.64, motif: 'minimalist_line', frameHex: '#8d6b47', mat: true },
-
   // Master Bedroom (SOVRUM L) & Guest Bedroom (SOVRUM R)
   { x: 16.54, y: 1.68, z: -4.35, rotY: -Math.PI / 2, w: 0.78, h: 0.98, motif: 'mist_horizon', frameHex: '#9c7850', mat: true },
   { x: 16.70, y: 1.68, z: -4.55, rotY: Math.PI / 2, w: 0.70, h: 0.88, motif: 'sage_botanical', frameHex: '#8d6b47', mat: true },
