@@ -366,9 +366,9 @@ export const MIO_CATALOG = [
   // --- SIDEBOARDS & TV BENCHES ---
   {
     id: 'classic-coat-shelf',
-    name: 'Klassisk Hatthylla & Klädhängare',
+    name: 'Klassisk Hatthylla & Skoställ',
     series: 'Nostalgi',
-    keywords: 'classic coat hanger rack shelf hallway klädhängare hatthylla',
+    keywords: 'classic coat hanger rack shoe rack shelf hallway klädhängare hatthylla skohylla skoställ',
     category: 'storage',
     w: 1.10,
     d: 0.32,
@@ -378,7 +378,7 @@ export const MIO_CATALOG = [
     wallMounted: true,
     mountY: 1.70,
     walkable: false,
-    priceSek: 2495,
+    priceSek: 3295,
     finishes: [
       { name: 'Oiled Oak / Brass', hex: '#b68c5b', legHex: '#b8944f' },
       { name: 'Walnut / Matte Black', hex: '#63442e', legHex: '#25272b' },
@@ -2522,13 +2522,32 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
       group.add(strut);
     }
 
-    // Slatted wood hat shelf (front/back edge rails + 4 inner slats)
-    addBox(w - 0.02, 0.024, 0.032, 0, shelfY, d / 2 - 0.022);
-    addBox(w - 0.02, 0.024, 0.032, 0, shelfY, -d / 2 + 0.026);
-    for (let s = 0; s < 4; s++) {
-      const sz = -d / 2 + 0.072 + s * ((d - 0.13) / 3);
-      addBox(w - 0.06, 0.016, 0.024, 0, shelfY + 0.002, sz);
+    const addSlattedTier = (tierY) => {
+      addBox(w - 0.02, 0.024, 0.032, 0, tierY, d / 2 - 0.022);
+      addBox(w - 0.02, 0.024, 0.032, 0, tierY, -d / 2 + 0.026);
+      for (let s = 0; s < 4; s++) {
+        const sz = -d / 2 + 0.072 + s * ((d - 0.13) / 3);
+        addBox(w - 0.06, 0.016, 0.024, 0, tierY + 0.002, sz);
+      }
+    };
+
+    // Slatted wood hat shelf
+    addSlattedTier(shelfY);
+
+    // Matching same-width 2-tier floor shoe rack directly below coat hanger
+    const shoeRackH = 0.32;
+    for (const sx of [-1, 1]) {
+      const fx = sx * (w / 2 - 0.032);
+      for (const sz of [-1, 1]) {
+        const fz = sz * (d / 2 - 0.032);
+        addBox(0.026, shoeRackH, 0.026, fx, shoeRackH / 2, fz, legMat);
+      }
+      addBox(0.024, 0.020, d - 0.05, fx, 0.080, 0, legMat);
+      addBox(0.024, 0.020, d - 0.05, fx, 0.250, 0, legMat);
+      addBox(0.024, 0.022, d - 0.04, fx, shoeRackH - 0.011, 0, legMat);
     }
+    addSlattedTier(0.080);
+    addSlattedTier(0.250);
 
     // Back wooden peg rail + 6 classic double hooks
     addBox(w - 0.04, 0.065, 0.022, 0, mountY + 0.045, -d / 2 + 0.012);
@@ -2639,5 +2658,33 @@ export function populateCoatRackCoats(coatGroup, coatCount, w = 1.10, mountY = 1
     }
 
     coatGroup.add(cg);
+  }
+
+  // Tidy pairs of shoes on the lower/upper shoe rack tiers based on resident count
+  const SHOE_COLORS = [0x24262b, 0xeae6dc, 0x6b452c, 0x28384e, 0x565a5e, 0x704232];
+  const soleMat = new THREE.MeshStandardMaterial({ color: 0xe6e3dc, roughness: 0.85 });
+  const shoePairs = Math.min(6, shown);
+  const pairUsableW = Math.max(0.4, w - 0.28);
+  for (let p = 0; p < shoePairs; p++) {
+    const tierY = p % 2 === 0 ? 0.260 : 0.090;
+    const slotIdx = Math.floor(p / 2);
+    const tierCount = Math.ceil((shoePairs - (p % 2)) / 2);
+    const px = tierCount === 1 ? -0.18 : -pairUsableW / 2 + (slotIdx / Math.max(1, tierCount - 1)) * pairUsableW * 0.88;
+    const shoeMat = new THREE.MeshStandardMaterial({
+      color: SHOE_COLORS[p % SHOE_COLORS.length],
+      roughness: p % 3 === 1 ? 0.72 : 0.42,
+    });
+    const isBoot = p % 3 === 0;
+    const upperH = isBoot ? 0.095 : 0.048;
+    for (const side of [-1, 1]) {
+      const sx = px + side * 0.046;
+      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.014, 0.21), soleMat);
+      sole.position.set(sx, tierY + 0.007, 0.01);
+      coatGroup.add(sole);
+      const upper = new THREE.Mesh(new THREE.BoxGeometry(0.068, upperH, 0.19), shoeMat);
+      upper.position.set(sx, tierY + 0.014 + upperH / 2, 0.005);
+      upper.castShadow = true;
+      coatGroup.add(upper);
+    }
   }
 }
