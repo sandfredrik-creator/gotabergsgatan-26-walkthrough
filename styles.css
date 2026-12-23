@@ -113,8 +113,30 @@ html, body {
   color: #ffe8a3;
 }
 
-.scale-pill.flashlight-pill.hidden {
+.scale-pill.tape-pill {
+  background: rgba(66, 32, 6, 0.88);
+  border-color: rgba(250, 204, 21, 0.78);
+  color: #fef08a;
+  font-weight: 600;
+}
+
+.planner-count.tape-readout {
+  background: rgba(66, 32, 6, 0.9);
+  border: 1px solid rgba(250, 204, 21, 0.72);
+  color: #fef08a;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.scale-pill.flashlight-pill.hidden,
+.scale-pill.tape-pill.hidden,
+.planner-count.hidden {
   display: none;
+}
+
+body.tape-mode #scene-canvas,
+body.tape-mode #planner-canvas {
+  cursor: crosshair;
 }
 
 .toggles-row {

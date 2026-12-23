@@ -18,6 +18,7 @@ export class Planner2D {
     this.onExitTo3D = options.onExitTo3D;
     this.getPlayerState = options.getPlayerState;
     this.onMovePlayer = options.onMovePlayer;
+    this.onTapeUpdate = options.onTapeUpdate || null;
 
     this.catalogListEl = options.catalogListEl;
     this.categoryTabsEl = options.categoryTabsEl;
@@ -33,6 +34,10 @@ export class Planner2D {
     this.snapMode = 'wall'; // 'wall' | 'grid1m' | 'free'
     this.showGrid = true;
     this.showMeasurements = false;
+    this.tapeMode = false;
+    this.tapeA = null;
+    this.tapeB = null;
+    this.tapeHover = null;
 
     this.selectedUid = null;
     this.dragState = null; // { mode: 'move'|'rotate'|'pan', ... }
@@ -144,6 +149,62 @@ export class Planner2D {
   setShowMeasurements(show) {
     this.showMeasurements = Boolean(show);
     this.render();
+  }
+
+  setTapeMode(enabled) {
+    this.tapeMode = Boolean(enabled);
+    if (!this.tapeMode) {
+      this.tapeA = null;
+      this.tapeB = null;
+      this.tapeHover = null;
+    }
+    this.notifyTapeUpdate();
+    this.render();
+  }
+
+  snapTapePoint(wx, wz) {
+    let sx = Math.round(wx * 100) / 100;
+    let sz = Math.round(wz * 100) / 100;
+    if (this.snapMode !== 'free') {
+      const snapDist = 0.08;
+      for (const lx of this.wallSnapLines.x) {
+        if (Math.abs(wx - lx) < snapDist) {
+          sx = lx;
+          break;
+        }
+      }
+      for (const lz of this.wallSnapLines.z) {
+        if (Math.abs(wz - lz) < snapDist) {
+          sz = lz;
+          break;
+        }
+      }
+    }
+    return { x: sx, z: sz };
+  }
+
+  notifyTapeUpdate() {
+    if (!this.onTapeUpdate) return;
+    if (!this.tapeMode) {
+      this.onTapeUpdate(null);
+      return;
+    }
+    const target = this.tapeB || (this.tapeA && this.tapeHover ? this.tapeHover : null);
+    if (this.tapeA && target) {
+      const dx = Math.abs(target.x - this.tapeA.x);
+      const dz = Math.abs(target.z - this.tapeA.z);
+      const dist = Math.hypot(dx, dz);
+      this.onTapeUpdate({
+        a: this.tapeA,
+        b: this.tapeB,
+        preview: !this.tapeB,
+        dist,
+        dx,
+        dz,
+      });
+    } else {
+      this.onTapeUpdate({ a: this.tapeA, b: null, preview: false, dist: 0, dx: 0, dz: 0 });
+    }
   }
 
   getItemSize(item, spec) {
@@ -798,16 +859,63 @@ export class Planner2D {
 
     this.canvas.addEventListener('mousedown', (e) => {
       const [sx, sy] = getCanvasPos(e);
+      if (this.tapeMode && e.button === 0) {
+        this.dragState = {
+          mode: 'tape_pending',
+          startX: sx,
+          startY: sy,
+          origPanX: this.panX,
+          origPanY: this.panY,
+          moved: false,
+        };
+        return;
+      }
       beginDrag(sx, sy, e.button === 1 || e.button === 2);
     });
 
     window.addEventListener('mousemove', (e) => {
-      if (!this.isOpen || !this.dragState) return;
+      if (!this.isOpen) return;
       const [sx, sy] = getCanvasPos(e);
-      moveDrag(sx, sy, e.altKey);
+      if (this.dragState?.mode === 'tape_pending') {
+        if (Math.hypot(sx - this.dragState.startX, sy - this.dragState.startY) > 5) {
+          this.dragState.moved = true;
+          this.dragState.mode = 'pan';
+          this.panX = this.dragState.origPanX + (sx - this.dragState.startX);
+          this.panY = this.dragState.origPanY + (sy - this.dragState.startY);
+          this.render();
+        }
+        return;
+      }
+      if (this.dragState) {
+        moveDrag(sx, sy, e.altKey);
+        return;
+      }
+      if (this.tapeMode && this.tapeA && !this.tapeB) {
+        const [wx, wz] = this.screenToWorld(sx, sy);
+        this.tapeHover = this.snapTapePoint(wx, wz);
+        this.notifyTapeUpdate();
+        this.render();
+      }
     });
 
-    window.addEventListener('mouseup', () => {
+    window.addEventListener('mouseup', (e) => {
+      if (this.dragState?.mode === 'tape_pending' && !this.dragState.moved && this.isOpen) {
+        const [sx, sy] = getCanvasPos(e);
+        const [wx, wz] = this.screenToWorld(sx, sy);
+        const pt = this.snapTapePoint(wx, wz);
+        if (!this.tapeA || (this.tapeA && this.tapeB)) {
+          this.tapeA = pt;
+          this.tapeB = null;
+          this.tapeHover = pt;
+        } else {
+          this.tapeB = pt;
+          this.tapeHover = null;
+        }
+        this.dragState = null;
+        this.notifyTapeUpdate();
+        this.render();
+        return;
+      }
       this.dragState = null;
     });
 
@@ -1272,6 +1380,11 @@ export class Planner2D {
       this.drawRoomMeasurements(ctx, scale);
     }
 
+    // 6c. Interactive Tape Measure line & distance badge
+    if (this.tapeMode && this.tapeA) {
+      this.drawTapeMeasure(ctx);
+    }
+
     // 7. Player Marker (double-click anywhere to reposition 3D start!)
     if (this.getPlayerState) {
       const p = this.getPlayerState();
@@ -1294,6 +1407,63 @@ export class Planner2D {
       ctx.stroke();
     }
 
+    ctx.restore();
+  }
+
+  drawTapeMeasure(ctx) {
+    const a = this.tapeA;
+    const b = this.tapeB || this.tapeHover;
+    if (!a) return;
+    const [ax, ay] = this.worldToScreen(a.x, a.z);
+    ctx.save();
+
+    if (b) {
+      const [bx, by] = this.worldToScreen(b.x, b.z);
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2.6;
+      if (!this.tapeB) ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const dist = Math.hypot(b.x - a.x, b.z - a.z);
+      if (dist >= 0.02) {
+        const mx = (ax + bx) * 0.5;
+        const my = (ay + by) * 0.5;
+        const label = `${dist.toFixed(2)} m`;
+        ctx.font = 'bold 12px sans-serif';
+        const lw = ctx.measureText(label).width + 14;
+        ctx.fillStyle = 'rgba(66, 32, 6, 0.94)';
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(mx - lw / 2, my - 11, lw, 22, 11);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, mx, my);
+      }
+
+      ctx.beginPath();
+      ctx.arc(bx, by, this.tapeB ? 5.5 : 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = this.tapeB ? '#facc15' : '#fde047';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#422006';
+      ctx.stroke();
+    }
+
+    ctx.beginPath();
+    ctx.arc(ax, ay, 5.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#facc15';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#422006';
+    ctx.stroke();
     ctx.restore();
   }
 

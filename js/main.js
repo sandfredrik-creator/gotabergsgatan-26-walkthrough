@@ -47,6 +47,7 @@ const btnAllLamps = document.getElementById('btn-all-lamps');
 const btnPointerLock = document.getElementById('btn-pointer-lock');
 const ipadBadgeEl = document.getElementById('ipad-badge');
 const flashlightPillEl = document.getElementById('flashlight-pill');
+const tapePillEl = document.getElementById('tape-pill');
 const touchControlsEl = document.getElementById('touch-controls');
 const touchJoystickEl = document.getElementById('touch-joystick');
 const touchKnobEl = document.getElementById('touch-joystick-knob');
@@ -58,6 +59,9 @@ const btnHudMenu = document.getElementById('btn-hud-menu');
 const btnGrid = document.getElementById('btn-grid');
 const btnMeasurements = document.getElementById('btn-measurements');
 const btnPlannerMeasures = document.getElementById('btn-planner-measures');
+const btnTape = document.getElementById('btn-tape');
+const btnPlannerTape = document.getElementById('btn-planner-tape');
+const plannerTapeReadoutEl = document.getElementById('planner-tape-readout');
 const btnPaintings = document.getElementById('btn-paintings');
 const btnSound = document.getElementById('btn-sound');
 const btnArrowMode = document.getElementById('btn-arrow-mode');
@@ -720,6 +724,7 @@ const planner = new Planner2D({
   onMovePlayer: (x, z) => {
     controller.teleport(x, z, controller.yaw);
   },
+  onTapeUpdate: (info) => updatePlannerTapeUI(info),
   onExitTo3D: () => {
     controller.setEnabled(true);
     controller.resolveCollisions();
@@ -790,6 +795,7 @@ btnFurnish2D.addEventListener('click', openPlanner);
 document.getElementById('btn-walk-3d').addEventListener('click', () => planner.close());
 document.getElementById('btn-planner-snap').addEventListener('click', () => planner.cycleSnapMode());
 btnPlannerMeasures.addEventListener('click', () => toggleMeasurements());
+btnPlannerTape.addEventListener('click', () => toggleTapeMeasure());
 document.getElementById('btn-planner-fit').addEventListener('click', () => {
   planner.fitView();
   planner.render();
@@ -1138,6 +1144,188 @@ function toggleMeasurements() {
 }
 btnMeasurements.addEventListener('click', toggleMeasurements);
 
+// --- Interactive Two-Point Tape Measure (3D + 2D) ---
+let tapeMeasureActive = false;
+let tapePtA = null;
+let tapePtB = null;
+let tapeHoverPt = null;
+let tapeClickStart = null;
+const tapeRaycaster = new THREE.Raycaster();
+const tapeNdc = new THREE.Vector2();
+
+const tapeGroup = new THREE.Group();
+tapeGroup.name = 'TapeMeasureGroup';
+tapeGroup.visible = false;
+scene.add(tapeGroup);
+
+const tapePinGeo = new THREE.SphereGeometry(0.042, 16, 14);
+const tapePinMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, depthTest: false });
+const tapeRingMat = new THREE.MeshBasicMaterial({ color: 0x422006, depthTest: false });
+const makeTapePin = () => {
+  const g = new THREE.Group();
+  const outer = new THREE.Mesh(new THREE.SphereGeometry(0.056, 16, 14), tapeRingMat);
+  outer.renderOrder = 997;
+  const inner = new THREE.Mesh(tapePinGeo, tapePinMat);
+  inner.renderOrder = 998;
+  g.add(outer, inner);
+  g.visible = false;
+  tapeGroup.add(g);
+  return g;
+};
+const tapePinA = makeTapePin();
+const tapePinB = makeTapePin();
+const tapeBeamMesh = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.013, 0.013, 1, 10),
+  new THREE.MeshBasicMaterial({ color: 0xfacc15, depthTest: false })
+);
+tapeBeamMesh.renderOrder = 997;
+tapeBeamMesh.visible = false;
+tapeGroup.add(tapeBeamMesh);
+
+const tapeSpriteCanvas = document.createElement('canvas');
+tapeSpriteCanvas.width = 320;
+tapeSpriteCanvas.height = 96;
+const tapeSpriteCtx = tapeSpriteCanvas.getContext('2d');
+const tapeSpriteTex = new THREE.CanvasTexture(tapeSpriteCanvas);
+tapeSpriteTex.colorSpace = THREE.SRGBColorSpace;
+const tapeSprite = new THREE.Sprite(
+  new THREE.SpriteMaterial({ map: tapeSpriteTex, transparent: true, depthTest: false, depthWrite: false })
+);
+tapeSprite.scale.set(0.95, 0.285, 1);
+tapeSprite.renderOrder = 999;
+tapeSprite.visible = false;
+tapeGroup.add(tapeSprite);
+
+function setTapeSpriteText(text) {
+  const c = tapeSpriteCanvas;
+  const ctx = tapeSpriteCtx;
+  ctx.clearRect(0, 0, c.width, c.height);
+  ctx.fillStyle = 'rgba(66, 32, 6, 0.94)';
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.roundRect(8, 8, c.width - 16, c.height - 16, 22);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#fef08a';
+  ctx.font = 'bold 42px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, c.width / 2, c.height / 2 + 2);
+  tapeSpriteTex.needsUpdate = true;
+}
+
+function updatePlannerTapeUI(info) {
+  if (!info) {
+    plannerTapeReadoutEl.classList.add('hidden');
+    plannerTapeReadoutEl.textContent = '';
+    return;
+  }
+  plannerTapeReadoutEl.classList.remove('hidden');
+  if (info.a && info.b) {
+    plannerTapeReadoutEl.textContent = `${info.dist.toFixed(2)} m (ΔX ${info.dx.toFixed(2)} m · ΔZ ${info.dz.toFixed(2)} m)`;
+  } else if (info.a && info.preview) {
+    plannerTapeReadoutEl.textContent = `Point 2: ${info.dist.toFixed(2)} m`;
+  } else if (info.a) {
+    plannerTapeReadoutEl.textContent = 'Click point 2';
+  } else {
+    plannerTapeReadoutEl.textContent = 'Click point 1';
+  }
+}
+
+function updateTape3DVisuals() {
+  if (!tapeMeasureActive) {
+    tapeGroup.visible = false;
+    tapePillEl.classList.add('hidden');
+    return;
+  }
+  tapeGroup.visible = true;
+  tapePillEl.classList.remove('hidden');
+
+  const endPt = tapePtB || (tapePtA && tapeHoverPt ? tapeHoverPt : null);
+  tapePinA.visible = Boolean(tapePtA);
+  if (tapePtA) tapePinA.position.copy(tapePtA);
+
+  tapePinB.visible = Boolean(endPt);
+  if (endPt) tapePinB.position.copy(endPt);
+
+  if (tapePtA && endPt) {
+    const dist = tapePtA.distanceTo(endPt);
+    if (dist > 0.01) {
+      const mid = tapePtA.clone().add(endPt).multiplyScalar(0.5);
+      const dir = endPt.clone().sub(tapePtA).normalize();
+      tapeBeamMesh.position.copy(mid);
+      tapeBeamMesh.scale.set(1, dist, 1);
+      tapeBeamMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      tapeBeamMesh.visible = true;
+
+      setTapeSpriteText(`${dist.toFixed(2)} m`);
+      tapeSprite.position.set(mid.x, mid.y + 0.16, mid.z);
+      tapeSprite.visible = true;
+    } else {
+      tapeBeamMesh.visible = false;
+      tapeSprite.visible = false;
+    }
+    const dx = Math.abs(endPt.x - tapePtA.x);
+    const dy = Math.abs(endPt.y - tapePtA.y);
+    const dz = Math.abs(endPt.z - tapePtA.z);
+    if (tapePtB) {
+      tapePillEl.textContent = `Measured: ${dist.toFixed(2)} m (ΔX ${dx.toFixed(2)} · ΔZ ${dz.toFixed(2)}${dy > 0.04 ? ` · ΔY ${dy.toFixed(2)}` : ''}) — Click for new`;
+    } else {
+      tapePillEl.textContent = `Tape: ${dist.toFixed(2)} m — Click point 2`;
+    }
+  } else {
+    tapeBeamMesh.visible = false;
+    tapeSprite.visible = false;
+    tapePillEl.textContent = tapePtA ? 'Tape: Click point 2' : 'Tape: Click point 1 (drag to look)';
+  }
+}
+
+function isTapeIgnoredObject(obj) {
+  let cur = obj;
+  while (cur) {
+    if (cur === tapeGroup || cur === apartment.scaleGrid || cur === apartment.measurementsGroup) return true;
+    cur = cur.parent;
+  }
+  return false;
+}
+
+function raycastTapeSurface(clientX, clientY) {
+  const locked = document.pointerLockElement === canvas || controller.mouseLookActive;
+  if (locked) {
+    tapeNdc.set(0, 0);
+  } else {
+    const rect = canvas.getBoundingClientRect();
+    tapeNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    tapeNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+  }
+  tapeRaycaster.setFromCamera(tapeNdc, camera);
+  const hits = tapeRaycaster.intersectObjects([apartment.root, furnitureManager.group], true);
+  for (const h of hits) {
+    if (!h.object?.isMesh || isTapeIgnoredObject(h.object)) continue;
+    return h.point.clone();
+  }
+  return null;
+}
+
+function toggleTapeMeasure(forceState = null) {
+  const next = forceState === null ? !tapeMeasureActive : Boolean(forceState);
+  tapeMeasureActive = next;
+  if (!next) {
+    tapePtA = null;
+    tapePtB = null;
+    tapeHoverPt = null;
+  }
+  document.body.classList.toggle('tape-mode', next);
+  btnTape.classList.toggle('active', next);
+  btnTape.textContent = next ? 'Tape: On' : 'Tape Measure';
+  btnPlannerTape.classList.toggle('active', next);
+  btnPlannerTape.textContent = next ? 'Tape: On' : 'Tape Measure';
+  planner.setTapeMode(next);
+  updateTape3DVisuals();
+}
+btnTape.addEventListener('click', () => toggleTapeMeasure());
+
 function togglePaintings() {
   apartment.paintingsGroup.visible = !apartment.paintingsGroup.visible;
   btnPaintings.classList.toggle('active', apartment.paintingsGroup.visible);
@@ -1174,9 +1362,39 @@ function toggleCleanView() {
 btnHideHud.addEventListener('click', () => setCleanView(true));
 btnShowHud.addEventListener('click', () => setCleanView(false));
 
-canvas.addEventListener('mousedown', () => {
+canvas.addEventListener('mousedown', (e) => {
   if (autoTour.active) autoTour.stop();
   if (document.body.classList.contains('hud-menu-open')) setHudMenuOpen(false);
+  if (tapeMeasureActive && !planner.isOpen && e.button === 0) {
+    tapeClickStart = { x: e.clientX, y: e.clientY };
+  } else {
+    tapeClickStart = null;
+  }
+});
+canvas.addEventListener('mousemove', (e) => {
+  if (!tapeMeasureActive || planner.isOpen || !tapePtA || tapePtB || controller.isDragging) return;
+  const pt = raycastTapeSurface(e.clientX, e.clientY);
+  if (pt) {
+    tapeHoverPt = pt;
+    updateTape3DVisuals();
+  }
+});
+canvas.addEventListener('mouseup', (e) => {
+  if (!tapeMeasureActive || planner.isOpen || e.button !== 0 || !tapeClickStart) return;
+  const moved = Math.hypot(e.clientX - tapeClickStart.x, e.clientY - tapeClickStart.y);
+  tapeClickStart = null;
+  if (moved > 5) return;
+  const pt = raycastTapeSurface(e.clientX, e.clientY);
+  if (!pt) return;
+  if (!tapePtA || (tapePtA && tapePtB)) {
+    tapePtA = pt;
+    tapePtB = null;
+    tapeHoverPt = pt;
+  } else {
+    tapePtB = pt;
+    tapeHoverPt = null;
+  }
+  updateTape3DVisuals();
 });
 canvas.addEventListener(
   'touchstart',
@@ -1201,6 +1419,15 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyI') {
     e.preventDefault();
     toggleMeasurements();
+    return;
+  }
+  if (e.code === 'KeyY') {
+    e.preventDefault();
+    toggleTapeMeasure();
+    return;
+  }
+  if (e.code === 'Escape' && tapeMeasureActive) {
+    toggleTapeMeasure(false);
     return;
   }
   if (e.code === 'KeyF') {
