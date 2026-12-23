@@ -59,7 +59,7 @@ export const WALLS = [
         doubleDoor: true,
         glazed: true,
         swingDir: -1, // swings inward (+X) into KÖK
-        initialOpen: true,
+        initialOpen: false,
       },
     ],
   },

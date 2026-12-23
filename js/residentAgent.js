@@ -29,7 +29,7 @@ const WAYPOINTS = {
   passageWest: { x: 14.22, z: -1.40 },
   passageMid: { x: 17.20, z: -1.40 },
   doorSov1: { x: 14.22, z: -2.23, doorId: 'door-sovrum-1' },
-  sov1Center: { x: 14.35, z: -3.35 },
+  sov1Center: { x: 14.08, z: -3.25 },
   doorSov2: { x: 17.20, z: -2.23, doorId: 'door-sovrum-2' },
   sov2Center: { x: 17.28, z: -3.45 },
 };
@@ -114,7 +114,7 @@ const MINGLE_HUBS = [
   { id: 'livLCenter', wpId: 'livLWindow', x: 1.45, z: -1.45, rx: 0.85, rz: 0.85 },
   { id: 'livRCenter', wpId: 'livRNorth', x: 9.85, z: -5.70, rx: 0.85, rz: 0.45 },
   { id: 'kokCenter', wpId: 'kokCenter', x: 4.35, z: -7.45, rx: 0.85, rz: 0.85 },
-  { id: 'sov1Center', wpId: 'sov1Center', x: 14.55, z: -5.40, rx: 0.80, rz: 0.65 },
+  { id: 'sov1Center', wpId: 'sov1Center', x: 14.90, z: -5.85, rx: 0.85, rz: 0.42 },
   { id: 'sov2Center', wpId: 'sov2Center', x: 17.45, z: -3.45, rx: 0.45, rz: 0.65 },
   { id: 'hall', wpId: 'hall', x: 8.20, z: -8.25, rx: 1.05, rz: 0.62 },
 ];

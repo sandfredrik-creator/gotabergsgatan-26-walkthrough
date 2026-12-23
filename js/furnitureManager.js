@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { collectFurnitureSeats, createFurnitureMesh, getCatalogItem } from './mioCatalog.js';
+import { collectFurnitureSeats, createFurnitureMesh, getCatalogItem, populateCoatRackCoats } from './mioCatalog.js';
 
-const STORAGE_KEY = 'apartment_mio_furniture_v7';
+const STORAGE_KEY = 'apartment_mio_furniture_v8';
 const PREV_V3_STORAGE_KEY = 'apartment_mio_furniture_v3';
 const PREV_163_STORAGE_KEY = 'apartment_mio_furniture_v2';
 const LEGACY_STORAGE_KEY = 'apartment_mio_furniture_v1';
@@ -40,9 +40,12 @@ export const STARTER_LAYOUT = [
   { catalogId: 'ikea-skurup-pendant', x: 1.55, z: -7.15, rotationDeg: 0, finishIndex: 0, isOn: true },
   { catalogId: 'fejka-monstera-ikea', x: 0.52, z: -6.22, rotationDeg: 0, finishIndex: 0 },
 
-  // SOVRUM (West, large bedroom) — Twin/double bed against lower wall, rug, dresser, lamps & plant
-  { catalogId: 'sandhamn-bed-160', x: 15.66, z: -3.34, rotationDeg: 180, finishIndex: 0 },
-  { catalogId: 'olivia-rug-round', x: 15.20, z: -5.00, rotationDeg: 0, finishIndex: 0 },
+  // HALL — Classic coat hanger & hat shelf along North hallway wall
+  { catalogId: 'classic-coat-shelf', x: 9.25, z: -9.04, rotationDeg: 0, finishIndex: 0 },
+
+  // SOVRUM (West, large bedroom) — Twin/double bed with head against right side wall, rug, dresser, lamps & plant
+  { catalogId: 'sandhamn-bed-160', x: 15.50, z: -4.40, rotationDeg: 90, finishIndex: 0 },
+  { catalogId: 'olivia-rug-round', x: 15.05, z: -4.40, rotationDeg: 0, finishIndex: 0 },
   { catalogId: 'malm-dresser-ikea', x: 13.30, z: -4.45, rotationDeg: 90, finishIndex: 1 },
   { catalogId: 'mio-grace-floor', x: 16.20, z: -5.95, rotationDeg: 0, finishIndex: 0, isOn: true },
   { catalogId: 'ikea-vindkast-pendant', x: 15.10, z: -4.60, rotationDeg: 0, finishIndex: 0, isOn: true },
@@ -70,6 +73,8 @@ export class FurnitureManager {
     this.tvLights = [];
     this.lampLights = [];
     this.lampRigs = new Map();
+    this.coatRackGroups = [];
+    this.coatCount = 1;
     this.cachedSeats = [];
     this.tvPlayer = null;
     this.nextUid = 1;
@@ -208,6 +213,7 @@ export class FurnitureManager {
     this.tvLights = [];
     this.lampLights = [];
     this.lampRigs.clear();
+    this.coatRackGroups = [];
     this.cachedSeats = collectFurnitureSeats(this.items);
 
     for (const item of this.items) {
@@ -220,6 +226,7 @@ export class FurnitureManager {
       const mesh = createFurnitureMesh(spec, item.finishIndex, w, d, {
         tvTexture: spec.modelType === 'wall_tv' ? this.tvPlayer?.texture || null : null,
         lampOn,
+        coatCount: this.coatCount,
       });
 
       // Elevate surface-mounted table lamps cleanly onto any table/desk/sideboard/dresser beneath them
@@ -267,6 +274,9 @@ export class FurnitureManager {
         }
         if (ch.isMesh && ch.material?.userData?.isLampMat) {
           lampMatsLocal.add(ch.material);
+        }
+        if (ch.userData?.isCoatRackCoats) {
+          this.coatRackGroups.push(ch);
         }
       });
       if (spec.isLamp) {
@@ -359,11 +369,20 @@ export class FurnitureManager {
     }
   }
 
+  setCoatCount(count) {
+    const next = Math.max(0, Math.round(count || 0));
+    if (next === this.coatCount) return;
+    this.coatCount = next;
+    for (const cg of this.coatRackGroups) {
+      populateCoatRackCoats(cg, next, cg.userData?.w || 1.10, cg.userData?.mountY || 1.70);
+    }
+  }
+
   loadFromStorage() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) {
-        // First startup on v7: load default furniture layout cleanly
+        // First startup on v8: load default furniture layout cleanly
         this.items = STARTER_LAYOUT.map((entry) => ({
           uid: this.makeUid(),
           customW: null,

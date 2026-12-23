@@ -1402,6 +1402,27 @@ export class Planner2D {
       // Bright screen-front indicator line on +Z side (facing room)
       ctx.fillStyle = '#38bdf8';
       ctx.fillRect(-pw / 2 + 2, pd / 2 - 2.5, pw - 4, 2.5);
+    } else if (spec.modelType === 'coat_shelf') {
+      ctx.fillStyle = fin.hex;
+      ctx.fillRect(-pw / 2, -pd / 2, pw, pd);
+      ctx.strokeRect(-pw / 2, -pd / 2, pw, pd);
+      // Slatted shelf lines & coat hooks along rail
+      ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+      ctx.lineWidth = 0.8;
+      for (let s = 1; s <= 3; s++) {
+        const sy = -pd / 2 + (pd * s) / 4;
+        ctx.beginPath();
+        ctx.moveTo(-pw / 2 + 2, sy);
+        ctx.lineTo(pw / 2 - 2, sy);
+        ctx.stroke();
+      }
+      ctx.fillStyle = fin.legHex || '#475569';
+      for (let h = 0; h < 5; h++) {
+        const hx = -pw / 2 + 6 + (h * (pw - 12)) / 4;
+        ctx.beginPath();
+        ctx.arc(hx, pd * 0.12, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
     } else {
       ctx.fillRect(-pw / 2, -pd / 2, pw, pd);
       ctx.strokeRect(-pw / 2, -pd / 2, pw, pd);

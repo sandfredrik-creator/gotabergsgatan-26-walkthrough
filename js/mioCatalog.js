@@ -365,6 +365,27 @@ export const MIO_CATALOG = [
 
   // --- SIDEBOARDS & TV BENCHES ---
   {
+    id: 'classic-coat-shelf',
+    name: 'Klassisk Hatthylla & Klädhängare',
+    series: 'Nostalgi',
+    keywords: 'classic coat hanger rack shelf hallway klädhängare hatthylla',
+    category: 'storage',
+    w: 1.10,
+    d: 0.32,
+    h: 1.98,
+    shape: 'rect',
+    modelType: 'coat_shelf',
+    wallMounted: true,
+    mountY: 1.70,
+    walkable: false,
+    priceSek: 2495,
+    finishes: [
+      { name: 'Oiled Oak / Brass', hex: '#b68c5b', legHex: '#b8944f' },
+      { name: 'Walnut / Matte Black', hex: '#63442e', legHex: '#25272b' },
+      { name: 'Matte White / Chrome', hex: '#f1efe9', legHex: '#c8ced6' },
+    ],
+  },
+  {
     id: 'wilma-sideboard',
     name: 'Wilma Skänk 145',
     series: 'Wilma',
@@ -1659,7 +1680,8 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
     modelType === 'tv_bench' ||
     modelType === 'bookshelf' ||
     modelType === 'cube_shelf' ||
-    modelType === 'dresser';
+    modelType === 'dresser' ||
+    modelType === 'coat_shelf';
 
   const mainMat = isUpholstered
     ? new THREE.MeshPhysicalMaterial({
@@ -2477,7 +2499,145 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
     bulb.position.set(0, mountY - 0.05, d * 0.16);
     group.add(bulb);
     attachLampLight(0, mountY - 0.08, d * 0.25, 2.6, 8.5, 1.55);
+  } else if (modelType === 'coat_shelf') {
+    const mountY = catalogItem.mountY || 1.70;
+    const shelfY = mountY + 0.18;
+    // Left & right classic wall brackets with curved lower strut
+    for (const sx of [-1, 1]) {
+      const bx = sx * (w / 2 - 0.06);
+      const backPlate = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.24, 0.016), legMat);
+      backPlate.position.set(bx, mountY + 0.09, -d / 2 + 0.008);
+      backPlate.castShadow = true;
+      group.add(backPlate);
+
+      const armTop = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.024, d - 0.02), legMat);
+      armTop.position.set(bx, shelfY - 0.016, 0);
+      armTop.castShadow = true;
+      group.add(armTop);
+
+      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, d * 0.88, 10), legMat);
+      strut.position.set(bx, mountY + 0.075, -0.02);
+      strut.rotation.x = Math.PI * 0.27;
+      strut.castShadow = true;
+      group.add(strut);
+    }
+
+    // Slatted wood hat shelf (front/back edge rails + 4 inner slats)
+    addBox(w - 0.02, 0.024, 0.032, 0, shelfY, d / 2 - 0.022);
+    addBox(w - 0.02, 0.024, 0.032, 0, shelfY, -d / 2 + 0.026);
+    for (let s = 0; s < 4; s++) {
+      const sz = -d / 2 + 0.072 + s * ((d - 0.13) / 3);
+      addBox(w - 0.06, 0.016, 0.024, 0, shelfY + 0.002, sz);
+    }
+
+    // Back wooden peg rail + 6 classic double hooks
+    addBox(w - 0.04, 0.065, 0.022, 0, mountY + 0.045, -d / 2 + 0.012);
+    for (let hIdx = 0; hIdx < 6; hIdx++) {
+      const hx = -w / 2 + 0.12 + hIdx * ((w - 0.24) / 5);
+      const hookStem = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.042, 8), legMat);
+      hookStem.rotation.x = Math.PI / 2;
+      hookStem.position.set(hx, mountY + 0.045, -d / 2 + 0.038);
+      group.add(hookStem);
+      const hookTip = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 8), legMat);
+      hookTip.position.set(hx, mountY + 0.056, -d / 2 + 0.056);
+      group.add(hookTip);
+    }
+
+    // Lower chrome/brass hanging rail beneath shelf
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.010, w - 0.10, 12), legMat);
+    rail.rotation.z = Math.PI / 2;
+    rail.position.set(0, mountY + 0.02, 0.02);
+    rail.castShadow = true;
+    group.add(rail);
+
+    // Dynamic hanging coats sub-group driven by resident people count
+    const coatGroup = new THREE.Group();
+    coatGroup.userData = { isCoatRackCoats: true, w, mountY };
+    populateCoatRackCoats(coatGroup, opts.coatCount ?? 1, w, mountY);
+    group.add(coatGroup);
   }
 
   return group;
+}
+
+const COAT_PALETTE = [
+  { hex: 0x2f3540, len: 0.92 }, // Charcoal wool overcoat
+  { hex: 0xb5895a, len: 0.96 }, // Camel trench coat
+  { hex: 0x23354d, len: 0.78 }, // Navy parka
+  { hex: 0x475440, len: 0.80 }, // Olive field jacket
+  { hex: 0x6b2f37, len: 0.94 }, // Burgundy wool coat
+  { hex: 0x766c62, len: 0.88 }, // Warm taupe coat
+  { hex: 0x3b4856, len: 0.84 }, // Slate jacket
+];
+
+export function populateCoatRackCoats(coatGroup, coatCount, w = 1.10, mountY = 1.70) {
+  while (coatGroup.children.length > 0) {
+    coatGroup.remove(coatGroup.children[0]);
+  }
+  const shown = Math.max(0, Math.min(COAT_PALETTE.length, Math.round(coatCount || 0)));
+  if (shown === 0) return;
+
+  const hangerMat = new THREE.MeshStandardMaterial({ color: 0xb48a5a, roughness: 0.42 });
+  const hookMat = new THREE.MeshStandardMaterial({ color: 0xd0d5dd, roughness: 0.2, metalness: 0.85 });
+  const usableW = Math.max(0.4, w - 0.30);
+
+  for (let i = 0; i < shown; i++) {
+    const spec = COAT_PALETTE[i % COAT_PALETTE.length];
+    const t = shown === 1 ? 0.32 : i / (shown - 1);
+    const cx = -usableW / 2 + t * usableW;
+    const coatH = spec.len;
+    const isHanger = i % 2 === 0;
+    const hangZ = isHanger ? 0.02 : -0.04;
+    const hangTopY = isHanger ? mountY + 0.02 : mountY + 0.045;
+
+    const cg = new THREE.Group();
+    cg.position.set(cx, 0, hangZ);
+    cg.rotation.y = ((i % 3) - 1) * 0.09;
+
+    // Metal hook + wooden hanger bar on rail positions
+    if (isHanger) {
+      const hook = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.06, 6), hookMat);
+      hook.position.set(0, hangTopY - 0.02, 0);
+      cg.add(hook);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.016, 0.014), hangerMat);
+      bar.position.set(0, hangTopY - 0.055, 0);
+      cg.add(bar);
+    }
+
+    const coatMat = new THREE.MeshPhysicalMaterial({
+      color: spec.hex,
+      roughness: 0.88,
+      metalness: 0.02,
+      sheen: 0.32,
+      sheenRoughness: 0.78,
+      bumpMap: getFabricBumpTex(),
+      bumpScale: 0.003,
+    });
+
+    const shoulderY = hangTopY - 0.09;
+    // Collar / neck
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.056, 0.07, 10), coatMat);
+    collar.position.set(0, shoulderY + 0.02, 0);
+    collar.scale.set(1, 1, 0.65);
+    cg.add(collar);
+
+    // Tapered coat body
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.115, coatH, 12), coatMat);
+    body.position.set(0, shoulderY - coatH / 2, 0.008);
+    body.scale.set(1.08, 1, 0.56);
+    body.castShadow = true;
+    body.receiveShadow = true;
+    cg.add(body);
+
+    // Hanging sleeves on left & right
+    for (const sx of [-1, 1]) {
+      const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.022, coatH * 0.56, 8), coatMat);
+      sleeve.position.set(sx * 0.092, shoulderY - coatH * 0.28, 0.01);
+      sleeve.rotation.z = sx * 0.08;
+      sleeve.castShadow = true;
+      cg.add(sleeve);
+    }
+
+    coatGroup.add(cg);
+  }
 }

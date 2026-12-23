@@ -598,6 +598,7 @@ function setPeopleCount(count) {
   }
   peopleCountLabelEl.textContent = `People: ${n}`;
   peopleStepperEl.classList.toggle('active', n > 0);
+  if (furnitureManager) furnitureManager.setCoatCount(n);
 }
 
 function setDogsCount(count) {

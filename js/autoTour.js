@@ -49,9 +49,9 @@ const TOUR_STEPS = [
   { id: 'sov1-door', x: 14.22, z: -2.23, doorId: 'door-sovrum-1' },
   {
     id: 'sov1-center',
-    x: 14.32,
-    z: -3.60,
-    stop: { duration: 4.2, baseYaw: -Math.PI * 0.42, sweepYaw: 0.68, pitchTilt: 0.04 }, // master bedroom twin/double bed, dresser & window
+    x: 14.08,
+    z: -3.25,
+    stop: { duration: 4.2, baseYaw: -Math.PI * 0.35, sweepYaw: 0.68, pitchTilt: 0.04 }, // master bedroom bed (head against right wall), dresser & window
   },
   { id: 'sov1-exit', x: 14.22, z: -2.23, doorId: 'door-sovrum-1' },
   {
