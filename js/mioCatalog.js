@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createTextileMaterial, getRugTextures, scaleBoxMetricUVs } from './textures.js';
 
 export const MIO_CATEGORIES = [
   { id: 'all', label: 'All' },
@@ -1522,9 +1523,7 @@ export function estimateItemPrice(spec, item = null) {
   };
 }
 
-let _fabricBump = null;
 let _woodBump = null;
-let _rugBump = null;
 
 function makeLinearBump(size, drawFn, repX = 4, repY = 4) {
   const canvas = document.createElement('canvas');
@@ -1539,21 +1538,6 @@ function makeLinearBump(size, drawFn, repX = 4, repY = 4) {
   tex.colorSpace = THREE.NoColorSpace;
   tex.anisotropy = 8;
   return tex;
-}
-
-function getFabricBumpTex() {
-  if (_fabricBump) return _fabricBump;
-  _fabricBump = makeLinearBump(128, (ctx, s) => {
-    ctx.fillStyle = '#808080';
-    ctx.fillRect(0, 0, s, s);
-    for (let y = 0; y < s; y += 2) {
-      for (let x = 0; x < s; x += 2) {
-        ctx.fillStyle = ((x + y) / 2) % 2 === 0 ? '#a8a8a8' : '#5e5e5e';
-        ctx.fillRect(x, y, 1, 2);
-      }
-    }
-  }, 8, 8);
-  return _fabricBump;
 }
 
 function getWoodBumpTex() {
@@ -1573,48 +1557,38 @@ function getWoodBumpTex() {
   return _woodBump;
 }
 
-function getRugBumpTex() {
-  if (_rugBump) return _rugBump;
-  _rugBump = makeLinearBump(256, (ctx, s) => {
-    ctx.fillStyle = '#787878';
-    ctx.fillRect(0, 0, s, s);
-    for (let y = 0; y < s; y += 4) {
-      ctx.fillStyle = (y / 4) % 2 === 0 ? '#a6a6a6' : '#5c5c5c';
-      ctx.fillRect(0, y, s, 2);
-    }
-    for (let i = 0; i < 1600; i++) {
-      ctx.fillStyle = i % 2 === 0 ? '#c4c4c4' : '#4e4e4e';
-      ctx.fillRect((i * 73) % s, (i * 139) % s, 2, 2);
-    }
-  }, 6, 6);
-  return _rugBump;
+function detectFabricStyle(catalogItem, fin) {
+  const n = (fin?.name || '').toLowerCase();
+  const id = (catalogItem?.id || '').toLowerCase();
+  if (n.includes('sheepskin')) return 'sheepskin';
+  if (n.includes('velvet') || n.includes('djuparp')) return 'velvet';
+  if (
+    n.includes('gunnared') ||
+    n.includes('nordvalla') ||
+    n.includes('hillared') ||
+    n.includes('knisa') ||
+    n.includes('graphite') ||
+    n.includes('anthracite') ||
+    n.includes('tallmyra') ||
+    n.includes('viarp') ||
+    n.includes('fridtuna') ||
+    n.includes('tonerud') ||
+    id.includes('nevada') ||
+    id.includes('bergmund') ||
+    id.includes('newyork') ||
+    id.includes('sense')
+  ) {
+    return 'melange';
+  }
+  return 'linen';
 }
 
-function makeRugTexture(baseHex) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, 512, 512);
-
-  for (let y = 0; y < 512; y += 4) {
-    ctx.fillStyle = (y / 4) % 2 === 0 ? 'rgba(0,0,0,0.04)' : 'rgba(255,255,255,0.045)';
-    ctx.fillRect(0, y, 512, 2);
-  }
-  for (let i = 0; i < 3200; i++) {
-    const x = (i * 73) % 512;
-    const y = (i * 139) % 512;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(0,0,0,0.045)' : 'rgba(255,255,255,0.055)';
-    ctx.fillRect(x, y, 2, 2);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(5, 5);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  return tex;
+function detectRugStyle(catalogItem) {
+  const id = (catalogItem?.id || '').toLowerCase();
+  if (id.includes('stockholm')) return 'flatweave_stockholm';
+  if (id.includes('lohals')) return 'jute';
+  if (id.includes('braid') || id.includes('olivia')) return 'braid_wool';
+  return 'tufted_wool';
 }
 
 export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null, customD = null, opts = {}) {
@@ -1639,14 +1613,36 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
     return mat;
   };
 
+  const isFabricShadeLamp =
+    catalogItem.id === 'ikea-skaftet-arc' ||
+    catalogItem.id === 'mio-grace-floor' ||
+    catalogItem.id === 'mio-atelier-pendant' ||
+    catalogItem.id === 'ikea-vindkast-pendant' ||
+    catalogItem.id === 'mio-vega-table';
+
   const makeShadeMat = (shadeHex, innerHex = fin.innerHex || '#ffe3b5', maxEmissive = 0.55, roughness = 0.80) => {
-    const mat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(shadeHex),
-      emissive: new THREE.Color(innerHex),
-      emissiveIntensity: lampOn ? maxEmissive : 0,
-      roughness,
-      side: THREE.DoubleSide,
-    });
+    let mat;
+    if (isFabricShadeLamp) {
+      const shadeStyle = (fin.name || '').toLowerCase().includes('velvet') ? 'velvet' : 'linen';
+      mat = createTextileMaterial({
+        style: shadeStyle,
+        color: shadeHex,
+        repeatX: 4.5,
+        repeatY: 1.8,
+        bumpScale: 0.004,
+        side: THREE.DoubleSide,
+        emissive: innerHex,
+        emissiveIntensity: lampOn ? maxEmissive : 0,
+      });
+    } else {
+      mat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(shadeHex),
+        emissive: new THREE.Color(innerHex),
+        emissiveIntensity: lampOn ? maxEmissive : 0,
+        roughness,
+        side: THREE.DoubleSide,
+      });
+    }
     mat.userData = { isLampMat: true, lampEmissiveOn: maxEmissive };
     return mat;
   };
@@ -1660,15 +1656,17 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
     return pt;
   };
 
+  const isWoodBed = modelType === 'bed' && (catalogItem.id.includes('malm') || catalogItem.id.includes('hemnes'));
   const isUpholstered =
     modelType === 'sofa' ||
     modelType === 'divan' ||
     modelType === 'divan_right' ||
     modelType === 'armchair' ||
     modelType === 'armchair_ottoman' ||
-    modelType === 'bed';
+    (modelType === 'bed' && !isWoodBed);
   const isLeather = fin.name && fin.name.toLowerCase().includes('leather');
   const isWoodOrCase =
+    isWoodBed ||
     modelType.includes('table') ||
     modelType.includes('coffee') ||
     modelType.includes('desk') ||
@@ -1683,30 +1681,43 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
     modelType === 'dresser' ||
     modelType === 'coat_shelf';
 
+  const fabricStyle = detectFabricStyle(catalogItem, fin);
+
   const mainMat = isUpholstered
-    ? new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color(fin.hex),
-        roughness: isLeather ? 0.36 : 0.86,
-        metalness: 0.02,
-        bumpMap: isLeather ? null : getFabricBumpTex(),
-        bumpScale: isLeather ? 0 : 0.0035,
-        sheen: isLeather ? 0 : 0.38,
-        sheenRoughness: 0.72,
-        sheenColor: new THREE.Color(fin.hex).lerp(new THREE.Color(0xffffff), 0.35),
-        clearcoat: isLeather ? 0.28 : 0,
-        clearcoatRoughness: 0.32,
-        envMapIntensity: isLeather ? 1.05 : 0.75,
-      })
+    ? isLeather
+      ? new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color(fin.hex),
+          roughness: 0.40,
+          metalness: 0.02,
+          clearcoat: 0.18,
+          clearcoatRoughness: 0.36,
+          envMapIntensity: 0.85,
+        })
+      : createTextileMaterial({ style: fabricStyle, color: fin.hex })
     : new THREE.MeshPhysicalMaterial({
         color: new THREE.Color(fin.hex),
-        roughness: modelType.startsWith('rug') ? 0.94 : isWoodOrCase ? 0.42 : 0.75,
+        roughness: isWoodOrCase ? 0.42 : 0.75,
         metalness: 0.03,
-        bumpMap: modelType.startsWith('rug') ? getRugBumpTex() : isWoodOrCase ? getWoodBumpTex() : null,
-        bumpScale: modelType.startsWith('rug') ? 0.008 : 0.0022,
+        bumpMap: isWoodOrCase ? getWoodBumpTex() : null,
+        bumpScale: 0.0022,
         clearcoat: isWoodOrCase ? 0.2 : 0,
         clearcoatRoughness: 0.35,
         envMapIntensity: isWoodOrCase ? 0.95 : 0.75,
       });
+
+  if (isUpholstered && !isLeather) {
+    mainMat.userData.isTextile = true;
+  }
+
+  // Distinct cushion fabric (slightly brighter warp tone on seat & back cushions for sewn textile depth)
+  const cushionMat =
+    isUpholstered && !isLeather
+      ? createTextileMaterial({
+          style: fabricStyle,
+          color: `#${new THREE.Color(fin.hex).lerp(new THREE.Color(0xffffff), 0.045).getHexString()}`,
+        })
+      : mainMat;
+  if (cushionMat !== mainMat) cushionMat.userData.isTextile = true;
 
   const legMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(fin.legHex || fin.hex),
@@ -1723,7 +1734,11 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
   });
 
   const addBox = (bw, bh, bd, px, py, pz, mat = mainMat) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), mat);
+    const geo = new THREE.BoxGeometry(bw, bh, bd);
+    if (mat?.userData?.isTextile) {
+      scaleBoxMetricUVs(geo, bw, bh, bd, 2.2);
+    }
+    const m = new THREE.Mesh(geo, mat);
     m.position.set(px, py, pz);
     m.castShadow = !catalogItem.walkable;
     m.receiveShadow = true;
@@ -1767,8 +1782,8 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
     const seatW = (w - armW * 2 - 0.04) / 3;
     for (let i = 0; i < 3; i++) {
       const cx = -w / 2 + armW + 0.02 + seatW * (i + 0.5);
-      addBox(seatW - 0.015, 0.13, mainD - backD - 0.02, cx, legH + baseH + 0.065, sofaCenterZ + backD / 2);
-      addBox(seatW - 0.02, 0.36, 0.14, cx, legH + baseH + 0.30, backZ + backD + 0.08);
+      addBox(seatW - 0.015, 0.13, mainD - backD - 0.02, cx, legH + baseH + 0.065, sofaCenterZ + backD / 2, cushionMat);
+      addBox(seatW - 0.02, 0.36, 0.14, cx, legH + baseH + 0.30, backZ + backD + 0.08, cushionMat);
     }
 
     if (isDivan) {
@@ -1778,7 +1793,7 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
       const divanX = onNegX ? -w / 2 + divanW / 2 : w / 2 - divanW / 2;
       const cushShift = onNegX ? armW / 2 : -armW / 2;
       addBox(divanW, baseH, d - mainD, divanX, legH + baseH / 2, d / 2 - (d - mainD) / 2);
-      addBox(divanW - armW - 0.02, 0.13, d - mainD, divanX + cushShift, legH + baseH + 0.065, d / 2 - (d - mainD) / 2);
+      addBox(divanW - armW - 0.02, 0.13, d - mainD, divanX + cushShift, legH + baseH + 0.065, d / 2 - (d - mainD) / 2, cushionMat);
       const legFront = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.018, legH, 10), legMat);
       legFront.position.set(onNegX ? -w / 2 + 0.08 : w / 2 - 0.08, legH / 2, d / 2 - 0.08);
       group.add(legFront);
@@ -1843,10 +1858,15 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
     }
   } else if (modelType === 'chair') {
     const seatH = 0.45;
-    const seatMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(fin.seatHex || fin.hex),
-      roughness: 0.72,
-    });
+    const isCompositeSeat = catalogItem.id.includes('odger');
+    const seatMat = isCompositeSeat
+      ? new THREE.MeshStandardMaterial({
+          color: new THREE.Color(fin.seatHex || fin.hex),
+          roughness: 0.72,
+          envMapIntensity: 0.45,
+        })
+      : createTextileMaterial({ style: 'linen', color: fin.seatHex || fin.hex });
+    if (!isCompositeSeat) seatMat.userData.isTextile = true;
     addBox(w - 0.02, 0.04, d - 0.02, 0, seatH, 0, seatMat);
     for (const sx of [-1, 1]) {
       addBox(0.035, seatH, 0.035, sx * (w / 2 - 0.04), seatH / 2, d / 2 - 0.04);
@@ -1857,12 +1877,11 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
     addBox(w - 0.06, 0.06, 0.03, 0, h - 0.25, -d / 2 + 0.04);
   } else if (modelType === 'bergmund_chair') {
     const seatH = 0.45;
-    const seatMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(fin.seatHex || '#7e8286'),
-      roughness: 0.84,
-      bumpMap: getFabricBumpTex(),
-      bumpScale: 0.003,
+    const seatMat = createTextileMaterial({
+      style: 'melange',
+      color: fin.seatHex || '#7e8286',
     });
+    seatMat.userData.isTextile = true;
     // Upholstered seat & skirted cover + tapered upholstered backrest
     addBox(w - 0.02, 0.095, d - 0.04, 0, seatH - 0.01, 0.02, seatMat);
     addBox(w - 0.04, h - seatH + 0.04, 0.085, 0, seatH + (h - seatH) / 2 - 0.02, -d / 2 + 0.06, seatMat);
@@ -1871,10 +1890,12 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
       addBox(0.038, seatH - 0.04, 0.038, sx * (w / 2 - 0.055), (seatH - 0.04) / 2, -d / 2 + 0.055, legMat);
     }
   } else if (modelType === 'bed') {
-    const duvetMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(fin.duvetHex || '#f4f3ef'),
-      roughness: 0.85,
-    });
+    const duvetHex = fin.duvetHex || '#f4f3ef';
+    const duvetMat = createTextileMaterial({ style: 'cotton', color: duvetHex });
+    duvetMat.userData.isTextile = true;
+    const pillowHex = `#${new THREE.Color(duvetHex).lerp(new THREE.Color(0xffffff), 0.25).getHexString()}`;
+    const pillowMat = createTextileMaterial({ style: 'cotton', color: pillowHex });
+    pillowMat.userData.isTextile = true;
     const legH = 0.14;
     const baseH = 0.36;
     const mattH = 0.18;
@@ -1887,20 +1908,21 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
         group.add(leg);
       }
     }
-    // Upholstered headboard at -Z
+    // Headboard at -Z
     addBox(w + 0.04, h, 0.12, 0, h / 2, -d / 2 + 0.06);
     // Box spring base + mattress
     addBox(w, baseH, d - 0.12, 0, legH + baseH / 2, 0.06);
     addBox(w - 0.02, mattH, d - 0.14, 0, legH + baseH + mattH / 2, 0.06, duvetMat);
 
-    // Duvet cover folded down from headboard + pillows
+    // Duvet cover folded down from headboard + turned cuff + pillows
     const bedTop = legH + baseH + mattH;
     addBox(w + 0.02, 0.05, d * 0.65, 0, bedTop + 0.015, d * 0.16, duvetMat);
+    addBox(w + 0.024, 0.026, 0.22, 0, bedTop + 0.044, -d * 0.08, pillowMat);
     const numPillows = w >= 1.5 ? 2 : 1;
     const pw = numPillows === 2 ? w * 0.38 : w * 0.62;
     for (let i = 0; i < numPillows; i++) {
       const px = numPillows === 2 ? (i === 0 ? -w * 0.23 : w * 0.23) : 0;
-      addBox(pw, 0.12, 0.42, px, bedTop + 0.06, -d / 2 + 0.36, duvetMat);
+      addBox(pw, 0.12, 0.42, px, bedTop + 0.06, -d / 2 + 0.36, pillowMat);
     }
   } else if (modelType === 'sideboard' || modelType === 'tv_bench') {
     const legH = modelType === 'sideboard' ? 0.16 : 0.15;
@@ -1939,10 +1961,8 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
     addBox(tw - 0.18, 0.07, 0.03, 0, th - topT - 0.035, -td / 2 + 0.08);
     addBox(tw - 0.18, 0.07, 0.03, 0, th - topT - 0.035, td / 2 - 0.08);
 
-    const seatMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(fin.seatHex || fin.hex),
-      roughness: 0.72,
-    });
+    const seatMat = createTextileMaterial({ style: 'linen', color: fin.seatHex || fin.hex });
+    seatMat.userData.isTextile = true;
     const cw = 0.45;
     const cd = 0.46;
     const ch = 1.00;
@@ -1953,7 +1973,8 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
         const cg = new THREE.Group();
         cg.position.set(cx, 0, cz);
         if (side === -1) cg.rotation.y = Math.PI;
-        const seat = new THREE.Mesh(new THREE.BoxGeometry(cw - 0.02, 0.04, cd - 0.02), seatMat);
+        const seatGeo = scaleBoxMetricUVs(new THREE.BoxGeometry(cw - 0.02, 0.04, cd - 0.02), cw - 0.02, 0.04, cd - 0.02, 2.2);
+        const seat = new THREE.Mesh(seatGeo, seatMat);
         seat.position.set(0, seatH, 0);
         seat.castShadow = true;
         cg.add(seat);
@@ -1998,12 +2019,11 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
     addBox(0.03, 0.075, td - 0.18, -tw / 2 + 0.10, th - topT - 0.038, 0, legMat);
     addBox(0.03, 0.075, td - 0.18, tw / 2 - 0.10, th - topT - 0.038, 0, legMat);
 
-    const seatMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(fin.seatHex || '#7e8286'),
-      roughness: 0.84,
-      bumpMap: getFabricBumpTex(),
-      bumpScale: 0.003,
+    const seatMat = createTextileMaterial({
+      style: 'melange',
+      color: fin.seatHex || '#7e8286',
     });
+    seatMat.userData.isTextile = true;
     const cw = 0.48;
     const cd = 0.50;
     const ch = 0.96;
@@ -2012,12 +2032,14 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
       const cg = new THREE.Group();
       cg.position.set(px, 0, pz);
       cg.rotation.y = rotY;
-      const seat = new THREE.Mesh(new THREE.BoxGeometry(cw - 0.02, 0.095, cd - 0.04), seatMat);
+      const seatGeo = scaleBoxMetricUVs(new THREE.BoxGeometry(cw - 0.02, 0.095, cd - 0.04), cw - 0.02, 0.095, cd - 0.04, 2.2);
+      const seat = new THREE.Mesh(seatGeo, seatMat);
       seat.position.set(0, seatH - 0.01, 0.02);
       seat.castShadow = true;
       seat.receiveShadow = true;
       cg.add(seat);
-      const back = new THREE.Mesh(new THREE.BoxGeometry(cw - 0.04, ch - seatH + 0.04, 0.085), seatMat);
+      const backGeo = scaleBoxMetricUVs(new THREE.BoxGeometry(cw - 0.04, ch - seatH + 0.04, 0.085), cw - 0.04, ch - seatH + 0.04, 0.085, 2.2);
+      const back = new THREE.Mesh(backGeo, seatMat);
       back.position.set(0, seatH + (ch - seatH) / 2 - 0.02, -cd / 2 + 0.06);
       back.castShadow = true;
       back.receiveShadow = true;
@@ -2160,16 +2182,48 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
     tvGlow.userData.isTvLight = true;
     group.add(tvGlow);
   } else if (modelType === 'rug_rect') {
-    const rugTex = makeRugTexture(fin.hex);
-    const mat = new THREE.MeshStandardMaterial({ map: rugTex, roughness: 0.95 });
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    const rugStyle = detectRugStyle(catalogItem);
+    const { map, bumpMap } = getRugTextures(rugStyle, fin.hex);
+    const mat = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      map,
+      bumpMap,
+      bumpScale: rugStyle === 'jute' ? 0.014 : 0.011,
+      roughness: 1.0,
+      metalness: 0.0,
+      specularIntensity: 0.0,
+      sheen: 0.0,
+      clearcoat: 0.0,
+      envMapIntensity: 0.0,
+    });
+    const geo = scaleBoxMetricUVs(new THREE.BoxGeometry(w, h, d), w, h, d, 1.35);
+    const mesh = new THREE.Mesh(geo, mat);
     mesh.position.y = h / 2 + 0.002;
     mesh.receiveShadow = true;
     group.add(mesh);
   } else if (modelType === 'rug_round') {
-    const rugTex = makeRugTexture(fin.hex);
-    const mat = new THREE.MeshStandardMaterial({ map: rugTex, roughness: 0.95 });
-    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(w / 2, w / 2, h, 40), mat);
+    const rugStyle = detectRugStyle(catalogItem);
+    const { map, bumpMap } = getRugTextures(rugStyle, fin.hex);
+    const mat = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      map,
+      bumpMap,
+      bumpScale: 0.011,
+      roughness: 1.0,
+      metalness: 0.0,
+      specularIntensity: 0.0,
+      sheen: 0.0,
+      clearcoat: 0.0,
+      envMapIntensity: 0.0,
+    });
+    const geo = new THREE.CylinderGeometry(w / 2, w / 2, h, 40);
+    const uv = geo.attributes.uv;
+    const uvScale = w * 1.15;
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, uv.getX(i) * uvScale, uv.getY(i) * uvScale);
+    }
+    uv.needsUpdate = true;
+    const mesh = new THREE.Mesh(geo, mat);
     mesh.position.y = h / 2 + 0.002;
     mesh.receiveShadow = true;
     group.add(mesh);
@@ -2261,7 +2315,8 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
       addBox(innerT, spanH, d - 0.008, -spanW / 2 + (spanW * i) / 4, h / 2, 0);
     }
     // Two fabric storage box inserts (DRÖNA) in bottom row
-    const boxMat = new THREE.MeshStandardMaterial({ color: 0x62666b, roughness: 0.9 });
+    const boxMat = createTextileMaterial({ style: 'melange', color: '#5f6368', bumpScale: 0.006 });
+    boxMat.userData.isTextile = true;
     for (const col of [0, 2]) {
       const cx = -spanW / 2 + (spanW * (col + 0.5)) / 4;
       const cellW = spanW / 4 - 0.03;
@@ -2623,14 +2678,11 @@ export function populateCoatRackCoats(coatGroup, coatCount, w = 1.10, mountY = 1
       cg.add(bar);
     }
 
-    const coatMat = new THREE.MeshPhysicalMaterial({
-      color: spec.hex,
-      roughness: 0.88,
-      metalness: 0.02,
-      sheen: 0.32,
-      sheenRoughness: 0.78,
-      bumpMap: getFabricBumpTex(),
-      bumpScale: 0.003,
+    const coatMat = createTextileMaterial({
+      style: i % 2 === 0 ? 'melange' : 'twill',
+      color: `#${new THREE.Color(spec.hex).getHexString()}`,
+      repeatX: 2.2,
+      repeatY: 2.2,
     });
 
     const shoulderY = hangTopY - 0.09;

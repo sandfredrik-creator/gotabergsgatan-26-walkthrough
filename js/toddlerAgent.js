@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { computeAvoidanceSteer } from './collisionUtils.js';
+import { createTextileMaterial } from './textures.js';
 
 // Walkable interior navigation graph aligned to the 161 m² floorplan
 const WAYPOINTS = {
@@ -159,12 +160,23 @@ function buildToddlerMesh(styleIdx = 0) {
   const skinMat = new THREE.MeshStandardMaterial({ color: st.skin, roughness: 0.60, metalness: 0.01 });
   const cheekMat = new THREE.MeshStandardMaterial({ color: 0xee8f88, roughness: 0.72 });
   const hairMat = new THREE.MeshStandardMaterial({ color: st.hair, roughness: 0.78, metalness: 0.04 });
-  const shirtMat = new THREE.MeshStandardMaterial({ color: st.shirt, roughness: 0.85, metalness: 0.01 });
-  const overallsMat = new THREE.MeshStandardMaterial({ color: st.overalls, roughness: 0.82, metalness: 0.02 });
+  const shirtMat = createTextileMaterial({
+    style: 'cotton',
+    color: `#${new THREE.Color(st.shirt).getHexString()}`,
+    repeatX: 1.8,
+    repeatY: 1.8,
+  });
+  const overallsCol = new THREE.Color(st.overalls);
   if (styleIdx >= TODDLER_STYLES.length) {
     const hueShift = (styleIdx * 0.6180339887) % 1;
-    overallsMat.color.offsetHSL(hueShift, 0.08, ((styleIdx % 3) - 1) * 0.05);
+    overallsCol.offsetHSL(hueShift, 0.08, ((styleIdx % 3) - 1) * 0.05);
   }
+  const overallsMat = createTextileMaterial({
+    style: 'twill',
+    color: `#${overallsCol.getHexString()}`,
+    repeatX: 1.8,
+    repeatY: 1.8,
+  });
   const shoeMat = new THREE.MeshStandardMaterial({ color: st.shoe, roughness: 0.52 });
   const soleMat = new THREE.MeshStandardMaterial({ color: 0xf7f6f2, roughness: 0.7 });
   const buttonMat = new THREE.MeshStandardMaterial({ color: 0xf5d47a, roughness: 0.35, metalness: 0.6 });

@@ -466,3 +466,422 @@ export function createMaterials() {
     }),
   };
 }
+
+// =========================================================================
+// NON-REFLECTIVE PROCEDURAL TEXTILE & FABRIC SYSTEM
+// All textiles set specularIntensity=0, sheen=0, clearcoat=0, metalness=0,
+// roughness=1.0, and envMapIntensity=0 so they never reflect light.
+// =========================================================================
+
+const _fabricBumpCache = new Map();
+const _fabricAlbedoCache = new Map();
+const _rugPairCache = new Map();
+
+function seededNoise(i, salt = 0) {
+  let n = Math.imul(i ^ (salt * 374761393), 668265263);
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+}
+
+function parseRgb(hex) {
+  const c = new THREE.Color(hex || '#cccccc');
+  return [Math.round(c.r * 255), Math.round(c.g * 255), Math.round(c.b * 255)];
+}
+
+function shiftRgb(rgb, delta) {
+  const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
+  return `rgb(${clamp(rgb[0] + delta)}, ${clamp(rgb[1] + delta)}, ${clamp(rgb[2] + delta)})`;
+}
+
+function shiftRgbMul(rgb, mul, bias = 0) {
+  const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
+  return `rgb(${clamp(rgb[0] * mul + bias)}, ${clamp(rgb[1] * mul + bias)}, ${clamp(rgb[2] * mul + bias)})`;
+}
+
+export function scaleBoxMetricUVs(geo, bw, bh, bd, tilesPerMeter = 2.2) {
+  const uv = geo.attributes.uv;
+  if (!uv || uv.count !== 24) return geo;
+  // Three.js BoxGeometry face order: +X (bd x bh), -X (bd x bh), +Y (bw x bd), -Y (bw x bd), +Z (bw x bh), -Z (bw x bh)
+  const dims = [
+    [bd, bh],
+    [bd, bh],
+    [bw, bd],
+    [bw, bd],
+    [bw, bh],
+    [bw, bh],
+  ];
+  for (let f = 0; f < 6; f++) {
+    const su = dims[f][0] * tilesPerMeter;
+    const sv = dims[f][1] * tilesPerMeter;
+    const base = f * 4;
+    for (let v = 0; v < 4; v++) {
+      const idx = base + v;
+      uv.setXY(idx, uv.getX(idx) * su, uv.getY(idx) * sv);
+    }
+  }
+  uv.needsUpdate = true;
+  return geo;
+}
+
+export function getFabricBumpMap(style = 'linen') {
+  if (_fabricBumpCache.has(style)) return _fabricBumpCache.get(style);
+
+  const size = style === 'sheepskin' || style === 'velvet' ? 256 : 256;
+  const tex = makeCanvasTexture(size, (ctx, s) => {
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, s, s);
+
+    if (style === 'linen' || style === 'cotton') {
+      const pitch = style === 'cotton' ? 3 : 4;
+      const contrast = style === 'cotton' ? 26 : 42;
+      for (let y = 0; y < s; y += pitch) {
+        const weftVar = (seededNoise(y, 11) - 0.5) * 14;
+        for (let x = 0; x < s; x += pitch) {
+          const warpOver = ((x / pitch + y / pitch) % 2) === 0;
+          const slub = (seededNoise(x * 7 + y * 13, 19) - 0.5) * 16;
+          const v = Math.max(20, Math.min(235, Math.round(128 + (warpOver ? contrast : -contrast) + weftVar + slub)));
+          ctx.fillStyle = `rgb(${v},${v},${v})`;
+          ctx.fillRect(x, y, pitch, pitch);
+          // Subtle thread shadow groove along edge
+          ctx.fillStyle = 'rgba(40,40,40,0.22)';
+          ctx.fillRect(x, y + pitch - 1, pitch, 1);
+          ctx.fillRect(x + pitch - 1, y, 1, pitch);
+        }
+      }
+    } else if (style === 'melange' || style === 'twill') {
+      const pitch = 4;
+      for (let y = 0; y < s; y += pitch) {
+        for (let x = 0; x < s; x += pitch) {
+          const phase = ((x / pitch + y / pitch) % 4);
+          const ridge = phase < 2 ? 36 : -34;
+          const grain = (seededNoise(x * 17 + y * 29, 3) - 0.5) * 20;
+          const v = Math.max(20, Math.min(235, Math.round(128 + ridge + grain)));
+          ctx.fillStyle = `rgb(${v},${v},${v})`;
+          ctx.fillRect(x, y, pitch, pitch);
+        }
+      }
+    } else if (style === 'knit') {
+      // Ribbed V-stitch wool knit relief
+      const colW = 8;
+      const rowH = 8;
+      for (let y = 0; y < s; y += rowH) {
+        for (let x = 0; x < s; x += colW) {
+          const isRib = ((x / colW) % 2) === 0;
+          ctx.fillStyle = isRib ? '#a6a6a6' : '#646464';
+          ctx.fillRect(x + 1, y + 1, colW - 2, rowH - 2);
+          ctx.fillStyle = '#484848';
+          ctx.fillRect(x, y, 1, rowH);
+        }
+      }
+    } else if (style === 'sheepskin') {
+      ctx.fillStyle = '#5e5e5e';
+      ctx.fillRect(0, 0, s, s);
+      for (let i = 0; i < 650; i++) {
+        const cx = seededNoise(i, 1) * s;
+        const cy = seededNoise(i, 2) * s;
+        const r = 5 + seededNoise(i, 3) * 9;
+        const lum = Math.round(135 + seededNoise(i, 4) * 95);
+        for (const ox of [0, -s, s]) {
+          for (const oy of [0, -s, s]) {
+            const g = ctx.createRadialGradient(cx + ox, cy + oy, 1, cx + ox, cy + oy, r);
+            g.addColorStop(0, `rgb(${lum},${lum},${lum})`);
+            g.addColorStop(1, 'rgba(90,90,90,0)');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(cx + ox, cy + oy, r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+    } else {
+      // 'velvet' — ultra-fine brushed non-periodic matte pile
+      for (let i = 0; i < 5200; i++) {
+        const x = (seededNoise(i, 5) * s) | 0;
+        const y = (seededNoise(i, 6) * s) | 0;
+        const v = i % 2 === 0 ? '#989898' : '#6b6b6b';
+        ctx.fillStyle = v;
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+  }, 1, 1, true);
+
+  _fabricBumpCache.set(style, tex);
+  return tex;
+}
+
+export function getFabricAlbedoTex(style = 'linen', hex = '#d3c8b8', repeatX = 1, repeatY = 1) {
+  const key = `${style}|${hex}|${repeatX}|${repeatY}`;
+  if (_fabricAlbedoCache.has(key)) return _fabricAlbedoCache.get(key);
+
+  const rgb = parseRgb(hex);
+  const size = 256;
+  const tex = makeCanvasTexture(size, (ctx, s) => {
+    ctx.fillStyle = shiftRgbMul(rgb, 1.0, 0);
+    ctx.fillRect(0, 0, s, s);
+
+    if (style === 'linen' || style === 'cotton') {
+      const pitch = style === 'cotton' ? 3 : 4;
+      const amp = style === 'cotton' ? 0.045 : 0.095;
+      for (let y = 0; y < s; y += pitch) {
+        const rowShift = (seededNoise(y, 12) - 0.5) * amp;
+        for (let x = 0; x < s; x += pitch) {
+          const colShift = (seededNoise(x, 22) - 0.5) * amp;
+          const over = ((x / pitch + y / pitch) % 2) === 0;
+          const checker = over ? amp * 0.65 : -amp * 0.65;
+          const slub = (seededNoise(x * 19 + y * 31, 33) - 0.5) * amp * 0.7;
+          ctx.fillStyle = shiftRgbMul(rgb, 1 + rowShift + colShift + checker + slub);
+          ctx.fillRect(x, y, pitch, pitch);
+          // Delicate thread seam crease
+          ctx.fillStyle = shiftRgbMul(rgb, 0.90);
+          ctx.fillRect(x, y + pitch - 1, pitch, 1);
+        }
+      }
+      if (style === 'linen') {
+        // Organic horizontal linen slub threads
+        for (let i = 0; i < 42; i++) {
+          const sy = Math.floor(seededNoise(i, 44) * (s / pitch)) * pitch;
+          const sx = seededNoise(i, 45) * s;
+          const sl = 14 + seededNoise(i, 46) * 44;
+          ctx.fillStyle = i % 2 === 0 ? shiftRgbMul(rgb, 1.10, 4) : shiftRgbMul(rgb, 0.86, -4);
+          ctx.fillRect(sx, sy, sl, 2);
+        }
+      }
+    } else if (style === 'melange' || style === 'twill') {
+      const pitch = 4;
+      const flecked = style === 'melange';
+      for (let y = 0; y < s; y += pitch) {
+        for (let x = 0; x < s; x += pitch) {
+          const diag = ((x / pitch + y / pitch) % 4) < 2;
+          const baseMul = diag ? 1.06 : 0.93;
+          const fleck = (seededNoise(x * 23 + y * 41, 7) - 0.5) * (flecked ? 0.22 : 0.10);
+          ctx.fillStyle = shiftRgbMul(rgb, baseMul + fleck, diag ? 2 : -2);
+          ctx.fillRect(x, y, pitch, pitch);
+        }
+      }
+      if (flecked) {
+        // Fine Scandinavian melange contrast fibers
+        for (let i = 0; i < 900; i++) {
+          const fx = (seededNoise(i, 51) * s) | 0;
+          const fy = (seededNoise(i, 52) * s) | 0;
+          ctx.fillStyle = i % 3 === 0 ? shiftRgbMul(rgb, 1.18, 12) : shiftRgbMul(rgb, 0.78, -6);
+          ctx.fillRect(fx, fy, 2, 1);
+        }
+      }
+    } else if (style === 'knit') {
+      const colW = 8;
+      const rowH = 6;
+      for (let y = 0; y < s; y += rowH) {
+        for (let x = 0; x < s; x += colW) {
+          const isRib = ((x / colW) % 2) === 0;
+          const varAmt = (seededNoise(x * 13 + y * 7, 81) - 0.5) * 0.08;
+          ctx.fillStyle = shiftRgbMul(rgb, (isRib ? 1.07 : 0.91) + varAmt);
+          ctx.fillRect(x, y, colW, rowH);
+          ctx.fillStyle = shiftRgbMul(rgb, 0.84);
+          ctx.fillRect(x, y, 1, rowH);
+        }
+      }
+    } else if (style === 'sheepskin') {
+      ctx.fillStyle = shiftRgbMul(rgb, 0.90);
+      ctx.fillRect(0, 0, s, s);
+      for (let i = 0; i < 550; i++) {
+        const cx = seededNoise(i, 61) * s;
+        const cy = seededNoise(i, 62) * s;
+        const r = 4 + seededNoise(i, 63) * 8;
+        const mul = 0.88 + seededNoise(i, 64) * 0.20;
+        ctx.fillStyle = shiftRgbMul(rgb, mul);
+        for (const ox of [0, -s, s]) {
+          for (const oy of [0, -s, s]) {
+            ctx.beginPath();
+            ctx.arc(cx + ox, cy + oy, r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+    } else {
+      // 'velvet' — soft rich mottled textile variation with zero sheen
+      for (let i = 0; i < 240; i++) {
+        const cx = seededNoise(i, 71) * s;
+        const cy = seededNoise(i, 72) * s;
+        const r = 10 + seededNoise(i, 73) * 20;
+        const mul = 0.94 + seededNoise(i, 74) * 0.12;
+        ctx.fillStyle = shiftRgbMul(rgb, mul);
+        ctx.globalAlpha = 0.16;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1.0;
+      for (let i = 0; i < 2400; i++) {
+        const x = (seededNoise(i, 75) * s) | 0;
+        const y = (seededNoise(i, 76) * s) | 0;
+        ctx.fillStyle = i % 2 === 0 ? shiftRgbMul(rgb, 1.06) : shiftRgbMul(rgb, 0.93);
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+  }, repeatX, repeatY, false);
+
+  _fabricAlbedoCache.set(key, tex);
+  return tex;
+}
+
+export function createTextileMaterial(opts = {}) {
+  const {
+    style = 'linen',
+    color = '#d3c8b8',
+    repeatX = 1,
+    repeatY = 1,
+    bumpScale = null,
+    transparent = false,
+    opacity = 1.0,
+    side = THREE.FrontSide,
+    emissive = null,
+    emissiveIntensity = 0,
+  } = opts;
+
+  const defaultBump =
+    style === 'sheepskin' ? 0.011 :
+    style === 'melange' || style === 'knit' ? 0.0065 :
+    style === 'cotton' ? 0.003 :
+    style === 'velvet' ? 0.0025 : 0.0055;
+
+  const matOpts = {
+    color: 0xffffff,
+    map: getFabricAlbedoTex(style, color, repeatX, repeatY),
+    bumpMap: getFabricBumpMap(style),
+    bumpScale: bumpScale !== null ? bumpScale : defaultBump,
+    roughness: 1.0,
+    metalness: 0.0,
+    specularIntensity: 0.0,
+    sheen: 0.0,
+    clearcoat: 0.0,
+    envMapIntensity: 0.0,
+    transparent,
+    opacity,
+    side,
+  };
+  if (emissive) {
+    matOpts.emissive = new THREE.Color(emissive);
+    matOpts.emissiveIntensity = emissiveIntensity;
+  }
+  return new THREE.MeshPhysicalMaterial(matOpts);
+}
+
+export function getRugTextures(rugStyle = 'braid_wool', baseHex = '#e6dfd1') {
+  const key = `${rugStyle}|${baseHex}`;
+  if (_rugPairCache.has(key)) return _rugPairCache.get(key);
+
+  const rgb = parseRgb(baseHex);
+  const size = 512;
+
+  const map = makeCanvasTexture(size, (ctx, s) => {
+    ctx.fillStyle = shiftRgbMul(rgb, 1.0);
+    ctx.fillRect(0, 0, s, s);
+
+    if (rugStyle === 'flatweave_stockholm') {
+      // Crisp Scandinavian flatweave stripe bands & subtle geometric pattern
+      const stripeHex = (rgb[0] + rgb[1] + rgb[2]) / 3 > 195
+        ? '#4c4f54'
+        : shiftRgbMul(rgb, 0.72);
+      const bandH = s / 8;
+      for (let b = 0; b < 8; b++) {
+        if (b % 2 === 1) {
+          ctx.fillStyle = stripeHex;
+          ctx.globalAlpha = 0.86;
+          ctx.fillRect(0, b * bandH + bandH * 0.28, s, bandH * 0.44);
+        }
+      }
+      ctx.globalAlpha = 1.0;
+      // Dense flatweave warp/weft yarns over the stripes
+      for (let y = 0; y < s; y += 4) {
+        ctx.fillStyle = (y / 4) % 2 === 0 ? 'rgba(255,255,255,0.11)' : 'rgba(0,0,0,0.10)';
+        ctx.fillRect(0, y, s, 2);
+      }
+      for (let x = 0; x < s; x += 6) {
+        ctx.fillStyle = (x / 6) % 2 === 0 ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.05)';
+        ctx.fillRect(x, 0, 2, s);
+      }
+    } else if (rugStyle === 'jute') {
+      // Natural twisted herringbone basketweave jute braids
+      const cell = 16;
+      for (let y = 0; y < s; y += cell) {
+        for (let x = 0; x < s; x += cell) {
+          const alt = (((x / cell) + (y / cell)) % 2) === 0;
+          const v = (seededNoise(x * 13 + y * 19, 91) - 0.5) * 0.14;
+          ctx.fillStyle = shiftRgbMul(rgb, (alt ? 1.06 : 0.90) + v);
+          ctx.fillRect(x, y, cell, cell);
+          // Sub-strand twist lines
+          ctx.fillStyle = shiftRgbMul(rgb, 0.78);
+          if (alt) {
+            for (let k = 0; k < cell; k += 4) ctx.fillRect(x + k, y, 1, cell);
+          } else {
+            for (let k = 0; k < cell; k += 4) ctx.fillRect(x, y + k, cell, 1);
+          }
+        }
+      }
+    } else if (rugStyle === 'braid_wool') {
+      // Braided wool cord rows with flecked melange yarns
+      const rowH = 10;
+      for (let y = 0; y < s; y += rowH) {
+        const rowTone = (seededNoise(y, 102) - 0.5) * 0.08;
+        ctx.fillStyle = shiftRgbMul(rgb, 1.0 + rowTone);
+        ctx.fillRect(0, y, s, rowH);
+        ctx.fillStyle = shiftRgbMul(rgb, 0.84);
+        ctx.fillRect(0, y + rowH - 2, s, 2);
+        // Chevron braid ticks
+        for (let x = 0; x < s; x += 12) {
+          const fleck = (seededNoise(x * 7 + y * 11, 103) - 0.5) * 0.14;
+          ctx.fillStyle = shiftRgbMul(rgb, (x / 12) % 2 === 0 ? 1.08 + fleck : 0.93 + fleck);
+          ctx.fillRect(x, y + 1, 9, rowH - 3);
+        }
+      }
+    } else {
+      // 'tufted_wool' — lush cut-pile tufted wool flecks & heather
+      for (let i = 0; i < 6500; i++) {
+        const x = (seededNoise(i, 111) * s) | 0;
+        const y = (seededNoise(i, 112) * s) | 0;
+        const sz = 2 + (i % 3);
+        const mul = 0.88 + seededNoise(i, 113) * 0.22;
+        ctx.fillStyle = shiftRgbMul(rgb, mul);
+        ctx.fillRect(x, y, sz, sz);
+      }
+    }
+  }, 1, 1, false);
+
+  const bump = makeCanvasTexture(256, (ctx, s) => {
+    ctx.fillStyle = '#7c7c7c';
+    ctx.fillRect(0, 0, s, s);
+    if (rugStyle === 'jute') {
+      const cell = 16;
+      for (let y = 0; y < s; y += cell) {
+        for (let x = 0; x < s; x += cell) {
+          const alt = (((x / cell) + (y / cell)) % 2) === 0;
+          ctx.fillStyle = alt ? '#b8b8b8' : '#585858';
+          ctx.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+        }
+      }
+    } else if (rugStyle === 'braid_wool') {
+      for (let y = 0; y < s; y += 8) {
+        ctx.fillStyle = '#b4b4b4';
+        ctx.fillRect(0, y + 1, s, 5);
+        ctx.fillStyle = '#4a4a4a';
+        ctx.fillRect(0, y + 6, s, 2);
+      }
+    } else if (rugStyle === 'flatweave_stockholm') {
+      for (let y = 0; y < s; y += 4) {
+        ctx.fillStyle = (y / 4) % 2 === 0 ? '#a8a8a8' : '#5a5a5a';
+        ctx.fillRect(0, y, s, 2);
+      }
+    } else {
+      for (let i = 0; i < 3600; i++) {
+        const x = (seededNoise(i, 121) * s) | 0;
+        const y = (seededNoise(i, 122) * s) | 0;
+        ctx.fillStyle = i % 2 === 0 ? '#c0c0c0' : '#4a4a4a';
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+  }, 1, 1, true);
+
+  const pair = { map, bumpMap: bump };
+  _rugPairCache.set(key, pair);
+  return pair;
+}

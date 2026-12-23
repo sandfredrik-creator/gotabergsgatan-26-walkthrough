@@ -12,7 +12,7 @@ import {
   getRoomAt,
   getRoomMeasurements,
 } from './floorplan.js';
-import { createMaterials } from './textures.js';
+import { createMaterials, createTextileMaterial, scaleBoxMetricUVs } from './textures.js';
 
 function createRoomShape(poly, invertZ = true) {
   const shape = new THREE.Shape();
@@ -1598,16 +1598,19 @@ function buildFixture(root, mats, fix, boxColliders, wallColliders, interactiveC
       rod.position.set(cx, 1.68, cz);
       root.add(rod);
 
-      const coatColors = [0x3d4f63, 0xd8cfc2, 0x4f6454, 0x8c5646];
+      const coatColors = ['#3d4f63', '#d8cfc2', '#4f6454', '#8c5646'];
       for (let h = 0; h < 4; h++) {
-        const hm = new THREE.MeshStandardMaterial({ color: coatColors[h], roughness: 0.85 });
-        const coat = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.85 + (h % 2) * 0.15, 0.36), hm);
+        const hm = createTextileMaterial({ style: h % 2 === 0 ? 'melange' : 'twill', color: coatColors[h] });
+        const cw = 0.055;
+        const ch = 0.85 + (h % 2) * 0.15;
+        const cd = 0.36;
+        const coat = new THREE.Mesh(scaleBoxMetricUVs(new THREE.BoxGeometry(cw, ch, cd), cw, ch, cd, 2.2), hm);
         coat.position.set(fix.x + 0.14 + h * ((fix.w - 0.28) / 3), 1.20, cz);
         root.add(coat);
       }
       const box = new THREE.Mesh(
-        new THREE.BoxGeometry(0.32, 0.20, 0.34),
-        new THREE.MeshStandardMaterial({ color: 0x8f877b, roughness: 0.88 })
+        scaleBoxMetricUVs(new THREE.BoxGeometry(0.32, 0.20, 0.34), 0.32, 0.20, 0.34, 2.2),
+        createTextileMaterial({ style: 'melange', color: '#8f877b' })
       );
       box.position.set(cx, 1.95, cz);
       root.add(box);
@@ -1878,39 +1881,20 @@ function buildWindowCurtains(mats) {
   const group = new THREE.Group();
   group.name = 'WindowCurtainsGroup';
 
-  // Soft sheer Nordic linen fabric texture
-  const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 64;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = '#f8f5ed';
-  ctx.fillRect(0, 0, 64, 64);
-  ctx.fillStyle = 'rgba(210, 200, 182, 0.22)';
-  for (let i = 0; i < 64; i += 2) {
-    ctx.fillRect(i, 0, 1, 64);
-    if (i % 4 === 0) ctx.fillRect(0, i, 64, 1);
-  }
-  const linenTex = new THREE.CanvasTexture(c);
-  linenTex.colorSpace = THREE.SRGBColorSpace;
-  linenTex.wrapS = THREE.RepeatWrapping;
-  linenTex.wrapT = THREE.RepeatWrapping;
-  linenTex.repeat.set(6, 22);
-
-  const curtainMat = new THREE.MeshPhysicalMaterial({
-    map: linenTex,
-    color: 0xfbf9f3,
-    roughness: 0.88,
-    metalness: 0.0,
-    sheen: 0.55,
-    sheenRoughness: 0.72,
-    sheenColor: new THREE.Color(0xffffff),
+  // Soft sheer Nordic linen fabric — completely non-reflective
+  const curtainMat = createTextileMaterial({
+    style: 'linen',
+    color: '#f9f6ef',
+    repeatX: 2.2,
+    repeatY: 7.5,
+    bumpScale: 0.0055,
     transparent: true,
-    opacity: 0.88,
+    opacity: 0.90,
     side: THREE.DoubleSide,
   });
 
   const makePleatedPanelGeo = (panelW, panelH) => {
-    const geo = new THREE.PlaneGeometry(panelW, panelH, 18, 1);
+    const geo = new THREE.PlaneGeometry(panelW, panelH, 24, 1);
     const pos = geo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const px = pos.getX(i);

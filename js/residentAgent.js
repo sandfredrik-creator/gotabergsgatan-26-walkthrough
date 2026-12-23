@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { computeAvoidanceSteer, pushCircleFromEnvironment } from './collisionUtils.js';
 import { collectFurnitureSeats } from './mioCatalog.js';
+import { createTextileMaterial } from './textures.js';
 
 // Walkable interior navigation graph aligned to the 161 m² floorplan (openings & clear room corridors)
 const WAYPOINTS = {
@@ -180,15 +181,22 @@ function buildResidentMesh(styleIdx = 0) {
 
   const skinMat = new THREE.MeshStandardMaterial({ color: st.skin, roughness: 0.62, metalness: 0.02 });
   const hairMat = new THREE.MeshStandardMaterial({ color: st.hair, roughness: 0.78, metalness: 0.05 });
-  const sweaterMat = new THREE.MeshStandardMaterial({ color: st.sweater, roughness: 0.88, metalness: 0.01 });
-  const collarMat = new THREE.MeshStandardMaterial({ color: st.collar, roughness: 0.88 });
+  const sweaterCol = new THREE.Color(st.sweater);
+  const collarCol = new THREE.Color(st.collar);
   if (styleIdx >= PERSON_STYLES.length) {
     const hueShift = ((styleIdx * 0.6180339887) % 1);
-    sweaterMat.color.offsetHSL(hueShift, 0.06, ((styleIdx % 3) - 1) * 0.05);
-    collarMat.color.copy(sweaterMat.color).multiplyScalar(0.88);
+    sweaterCol.offsetHSL(hueShift, 0.06, ((styleIdx % 3) - 1) * 0.05);
+    collarCol.copy(sweaterCol).multiplyScalar(0.88);
   }
-  const shirtMat = new THREE.MeshStandardMaterial({ color: 0xf4f3ef, roughness: 0.75 });
-  const pantsMat = new THREE.MeshStandardMaterial({ color: st.pants, roughness: 0.78, metalness: 0.04 });
+  const sweaterMat = createTextileMaterial({ style: 'knit', color: `#${sweaterCol.getHexString()}`, repeatX: 2.2, repeatY: 2.2 });
+  const collarMat = createTextileMaterial({ style: 'knit', color: `#${collarCol.getHexString()}`, repeatX: 2.0, repeatY: 1.5 });
+  const shirtMat = createTextileMaterial({ style: 'cotton', color: '#f4f3ef', repeatX: 2.0, repeatY: 1.5 });
+  const pantsMat = createTextileMaterial({
+    style: 'twill',
+    color: `#${new THREE.Color(st.pants).getHexString()}`,
+    repeatX: 2.0,
+    repeatY: 2.5,
+  });
   const beltMat = new THREE.MeshStandardMaterial({ color: 0x3a2a1e, roughness: 0.55 });
   const brassMat = new THREE.MeshStandardMaterial({ color: 0xc8a45c, roughness: 0.3, metalness: 0.85 });
   const shoeUpperMat = new THREE.MeshStandardMaterial({ color: st.shoe, roughness: 0.52 });
