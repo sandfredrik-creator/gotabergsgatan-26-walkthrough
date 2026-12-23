@@ -281,7 +281,8 @@ export class Planner2D {
         q &&
         !item.name.toLowerCase().includes(q) &&
         !item.series.toLowerCase().includes(q) &&
-        !itemBrand.toLowerCase().includes(q)
+        !itemBrand.toLowerCase().includes(q) &&
+        !(item.keywords || '').toLowerCase().includes(q)
       ) {
         return false;
       }
@@ -1372,6 +1373,28 @@ export class Planner2D {
       ctx.fillStyle = fin.hex;
       ctx.fillRect(-tw / 2, -td / 2, tw, td);
       ctx.strokeRect(-tw / 2, -td / 2, tw, td);
+    } else if (spec.modelType === 'dining_group_8') {
+      // 260 x 95 cm STRANDTORP table + 8 BERGMUND chairs (3 per long side + 2 head ends)
+      const tw = 2.60 * scale;
+      const td = 0.95 * scale;
+      const cw = 0.46 * scale;
+      const cd = 0.46 * scale;
+      ctx.fillStyle = fin.seatHex || '#7e8286';
+      for (const ox of [-0.68 * scale, 0, 0.68 * scale]) {
+        for (const side of [-1, 1]) {
+          const cyChair = side * (td / 2 + 0.18 * scale);
+          ctx.fillRect(ox - cw / 2, cyChair - cd / 2, cw, cd);
+          ctx.strokeRect(ox - cw / 2, cyChair - cd / 2, cw, cd);
+        }
+      }
+      for (const endSide of [-1, 1]) {
+        const cxChair = endSide * (tw / 2 + 0.18 * scale);
+        ctx.fillRect(cxChair - cd / 2, -cw / 2, cd, cw);
+        ctx.strokeRect(cxChair - cd / 2, -cw / 2, cd, cw);
+      }
+      ctx.fillStyle = fin.hex;
+      ctx.fillRect(-tw / 2, -td / 2, tw, td);
+      ctx.strokeRect(-tw / 2, -td / 2, tw, td);
     } else if (spec.modelType === 'wall_tv') {
       ctx.fillStyle = fin.hex;
       ctx.fillRect(-pw / 2, -pd / 2, pw, pd);
@@ -1389,7 +1412,7 @@ export class Planner2D {
         ctx.fillRect(-pw / 2, -pd / 2, pw, 0.14 * scale);
         ctx.fillStyle = fin.duvetHex || '#ffffff';
         ctx.fillRect(-pw / 2 + 4, -pd / 2 + 0.16 * scale, pw - 8, pd * 0.22);
-      } else if (spec.modelType === 'sofa' || spec.modelType === 'chair' || spec.modelType === 'armchair') {
+      } else if (spec.modelType === 'sofa' || spec.modelType === 'chair' || spec.modelType === 'bergmund_chair' || spec.modelType === 'armchair') {
         ctx.fillRect(-pw / 2, -pd / 2, pw, Math.max(4, pd * 0.18));
         if (spec.modelType === 'armchair') {
           ctx.fillRect(-pw / 2, -pd / 2, Math.max(3, pw * 0.14), pd * 0.85);

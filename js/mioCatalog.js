@@ -641,6 +641,66 @@ export const MIO_CATALOG = [
 
   // --- IKEA TABLES, DINING & DESKS ---
   {
+    id: 'strandtorp-bergmund-8',
+    brand: 'IKEA',
+    name: 'IKEA STRANDTORP / BERGMUND Matgrupp 8 platser',
+    series: 'STRANDTORP / BERGMUND',
+    keywords: 'strandford strandtorp bergmund 8 dining table chairs',
+    category: 'dining',
+    w: 3.46,
+    d: 1.82,
+    h: 0.96,
+    shape: 'rect',
+    modelType: 'dining_group_8',
+    walkable: false,
+    priceSek: 14955,
+    finishes: [
+      { name: 'White / Gunnared Grey', hex: '#f2efe8', legHex: '#ece9e2', seatHex: '#7e8286' },
+      { name: 'Brown / Orrsta Light Grey', hex: '#6b4c35', legHex: '#5a3f2b', seatHex: '#cbc7be' },
+      { name: 'Black / Gunnared Beige', hex: '#2d2e30', legHex: '#252629', seatHex: '#cfc6b6' },
+    ],
+  },
+  {
+    id: 'strandtorp-260-ikea',
+    brand: 'IKEA',
+    name: 'IKEA STRANDTORP Utdragbart Matbord 150–260',
+    series: 'STRANDTORP',
+    keywords: 'strandford strandtorp extendable dining table 8',
+    category: 'dining',
+    w: 2.60,
+    d: 0.95,
+    h: 0.75,
+    shape: 'rect',
+    modelType: 'table_rect',
+    walkable: false,
+    priceSek: 6995,
+    finishes: [
+      { name: 'White', hex: '#f2efe8', legHex: '#ece9e2' },
+      { name: 'Brown Stained', hex: '#6b4c35', legHex: '#5a3f2b' },
+      { name: 'Black', hex: '#2d2e30', legHex: '#252629' },
+    ],
+  },
+  {
+    id: 'bergmund-chair-ikea',
+    brand: 'IKEA',
+    name: 'IKEA BERGMUND Stol',
+    series: 'BERGMUND',
+    keywords: 'bergmund strandford strandtorp dining chair',
+    category: 'dining',
+    w: 0.52,
+    d: 0.56,
+    h: 0.96,
+    shape: 'rect',
+    modelType: 'bergmund_chair',
+    walkable: false,
+    priceSek: 995,
+    finishes: [
+      { name: 'White / Gunnared Grey', hex: '#ece9e2', legHex: '#ece9e2', seatHex: '#7e8286' },
+      { name: 'Brown / Orrsta Light Grey', hex: '#5a3f2b', legHex: '#5a3f2b', seatHex: '#cbc7be' },
+      { name: 'Black / Gunnared Beige', hex: '#252629', legHex: '#252629', seatHex: '#cfc6b6' },
+    ],
+  },
+  {
     id: 'morbylanga-220-ikea',
     brand: 'IKEA',
     name: 'IKEA MÖRBYLÅNGA Matbord 220',
@@ -1300,7 +1360,7 @@ export function collectFurnitureSeats(items = []) {
         seatY: 0.43,
         kind: 'armchair',
       });
-    } else if (mt === 'chair') {
+    } else if (mt === 'chair' || mt === 'bergmund_chair') {
       const w = item.customW || spec.w;
       const d = item.customD || spec.d;
       const sx = w / 2 + 0.34;
@@ -1340,6 +1400,43 @@ export function collectFurnitureSeats(items = []) {
             kind: 'dining_chair',
           });
         }
+      }
+    } else if (mt === 'dining_group_8') {
+      const tw = 2.60;
+      const td = 0.95;
+      for (const cx of [-0.68, 0, 0.68]) {
+        for (const side of [-1, 1]) {
+          const cz = side * (td / 2 + 0.20);
+          const fx = frontX * -side;
+          const fz = frontZ * -side;
+          seats.push({
+            key: `${item.uid}-dg8-${cx}-${side}`,
+            label: spec.name,
+            seatPos: toWorld(cx, cz),
+            approachPos: toWorld(cx, side * (td / 2 + 0.78)),
+            forwardYaw: Math.atan2(-fx, -fz),
+            actorYaw: Math.atan2(fx, fz),
+            eyeY: 1.16,
+            seatY: 0.46,
+            kind: 'dining_chair',
+          });
+        }
+      }
+      for (const endSide of [-1, 1]) {
+        const cx = endSide * (tw / 2 + 0.20);
+        const fx = -endSide * cos;
+        const fz = -endSide * sin;
+        seats.push({
+          key: `${item.uid}-dg8-end-${endSide}`,
+          label: spec.name,
+          seatPos: toWorld(cx, 0),
+          approachPos: toWorld(endSide * (tw / 2 + 0.78), 0),
+          forwardYaw: Math.atan2(-fx, -fz),
+          actorYaw: Math.atan2(fx, fz),
+          eyeY: 1.16,
+          seatY: 0.46,
+          kind: 'dining_chair',
+        });
       }
     }
   }
@@ -1555,7 +1652,9 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
     modelType.includes('coffee') ||
     modelType.includes('desk') ||
     modelType === 'dining_group_6' ||
+    modelType === 'dining_group_8' ||
     modelType === 'chair' ||
+    modelType === 'bergmund_chair' ||
     modelType === 'sideboard' ||
     modelType === 'tv_bench' ||
     modelType === 'bookshelf' ||
@@ -1734,6 +1833,21 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
     // Classic slatted back
     addBox(w - 0.06, 0.09, 0.03, 0, h - 0.07, -d / 2 + 0.04);
     addBox(w - 0.06, 0.06, 0.03, 0, h - 0.25, -d / 2 + 0.04);
+  } else if (modelType === 'bergmund_chair') {
+    const seatH = 0.45;
+    const seatMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(fin.seatHex || '#7e8286'),
+      roughness: 0.84,
+      bumpMap: getFabricBumpTex(),
+      bumpScale: 0.003,
+    });
+    // Upholstered seat & skirted cover + tapered upholstered backrest
+    addBox(w - 0.02, 0.095, d - 0.04, 0, seatH - 0.01, 0.02, seatMat);
+    addBox(w - 0.04, h - seatH + 0.04, 0.085, 0, seatH + (h - seatH) / 2 - 0.02, -d / 2 + 0.06, seatMat);
+    for (const sx of [-1, 1]) {
+      addBox(0.038, seatH - 0.04, 0.038, sx * (w / 2 - 0.055), (seatH - 0.04) / 2, d / 2 - 0.055, legMat);
+      addBox(0.038, seatH - 0.04, 0.038, sx * (w / 2 - 0.055), (seatH - 0.04) / 2, -d / 2 + 0.055, legMat);
+    }
   } else if (modelType === 'bed') {
     const duvetMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(fin.duvetHex || '#f4f3ef'),
@@ -1839,6 +1953,71 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
         cg.rotation.y = side === -1 ? 0 : Math.PI;
         group.add(cg);
       }
+    }
+  } else if (modelType === 'dining_group_8') {
+    // 260 x 95 cm IKEA STRANDTORP extendable table + 8 upholstered BERGMUND chairs (3 per long side + 2 head ends)
+    const tw = 2.60;
+    const td = 0.95;
+    const th = 0.75;
+    const topT = 0.036;
+    addBox(tw, topT, td, 0, th - topT / 2, 0);
+    // Subtle extension-leaf joints across the STRANDTORP tabletop
+    for (const lx of [-0.55, 0.55]) {
+      addBox(0.008, 0.004, td - 0.02, lx, th + 0.001, 0, legMat);
+    }
+    const legH = th - topT;
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        addBox(0.068, legH, 0.068, sx * (tw / 2 - 0.10), legH / 2, sz * (td / 2 - 0.08), legMat);
+      }
+    }
+    addBox(tw - 0.22, 0.075, 0.03, 0, th - topT - 0.038, -td / 2 + 0.08, legMat);
+    addBox(tw - 0.22, 0.075, 0.03, 0, th - topT - 0.038, td / 2 - 0.08, legMat);
+    addBox(0.03, 0.075, td - 0.18, -tw / 2 + 0.10, th - topT - 0.038, 0, legMat);
+    addBox(0.03, 0.075, td - 0.18, tw / 2 - 0.10, th - topT - 0.038, 0, legMat);
+
+    const seatMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(fin.seatHex || '#7e8286'),
+      roughness: 0.84,
+      bumpMap: getFabricBumpTex(),
+      bumpScale: 0.003,
+    });
+    const cw = 0.48;
+    const cd = 0.50;
+    const ch = 0.96;
+    const seatH = 0.45;
+    const makeBergmundAt = (px, pz, rotY) => {
+      const cg = new THREE.Group();
+      cg.position.set(px, 0, pz);
+      cg.rotation.y = rotY;
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(cw - 0.02, 0.095, cd - 0.04), seatMat);
+      seat.position.set(0, seatH - 0.01, 0.02);
+      seat.castShadow = true;
+      seat.receiveShadow = true;
+      cg.add(seat);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(cw - 0.04, ch - seatH + 0.04, 0.085), seatMat);
+      back.position.set(0, seatH + (ch - seatH) / 2 - 0.02, -cd / 2 + 0.06);
+      back.castShadow = true;
+      back.receiveShadow = true;
+      cg.add(back);
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.036, seatH - 0.04, 0.036), legMat);
+          leg.position.set(sx * (cw / 2 - 0.055), (seatH - 0.04) / 2, sz * (cd / 2 - 0.055));
+          leg.castShadow = true;
+          cg.add(leg);
+        }
+      }
+      group.add(cg);
+    };
+
+    for (const cx of [-0.68, 0, 0.68]) {
+      for (const side of [-1, 1]) {
+        makeBergmundAt(cx, side * (td / 2 + 0.18), side === -1 ? 0 : Math.PI);
+      }
+    }
+    for (const endSide of [-1, 1]) {
+      makeBergmundAt(endSide * (tw / 2 + 0.18), 0, endSide === -1 ? Math.PI / 2 : -Math.PI / 2);
     }
   } else if (modelType === 'desk') {
     const topT = 0.03;
