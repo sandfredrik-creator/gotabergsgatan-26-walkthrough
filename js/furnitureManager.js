@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { collectFurnitureSeats, createFurnitureMesh, getCatalogItem } from './mioCatalog.js';
 
-const STORAGE_KEY = 'apartment_mio_furniture_v6';
+const STORAGE_KEY = 'apartment_mio_furniture_v7';
 const PREV_V3_STORAGE_KEY = 'apartment_mio_furniture_v3';
 const PREV_163_STORAGE_KEY = 'apartment_mio_furniture_v2';
 const LEGACY_STORAGE_KEY = 'apartment_mio_furniture_v1';
@@ -24,7 +24,7 @@ export const STARTER_LAYOUT = [
 
   // VARDAGSRUM / ALLRUM (East, paneled walls) — 8-seat STRANDTORP / BERGMUND Dining Room, rug, chandelier, sideboard, reading corner, lamp & plant
   { catalogId: 'fermo-rug-160', x: 10.30, z: -3.40, rotationDeg: 0, finishIndex: 0, customW: 2.80, customD: 4.10 },
-  { catalogId: 'strandtorp-bergmund-8', x: 10.30, z: -3.40, rotationDeg: 90, finishIndex: 0 },
+  { catalogId: 'strandtorp-bergmund-8', x: 10.30, z: -3.40, rotationDeg: 90, finishIndex: 2 },
   { catalogId: 'mio-chloe-pendant', x: 10.30, z: -3.40, rotationDeg: 0, finishIndex: 0, isOn: true },
   { catalogId: 'timeout-chair', x: 11.72, z: -6.55, rotationDeg: 50, finishIndex: 0 },
   { catalogId: 'wilma-sideboard', x: 10.30, z: -0.24, rotationDeg: 180, finishIndex: 0 },
@@ -363,7 +363,7 @@ export class FurnitureManager {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) {
-        // First startup on v6: load default furniture layout cleanly
+        // First startup on v7: load default furniture layout cleanly
         this.items = STARTER_LAYOUT.map((entry) => ({
           uid: this.makeUid(),
           customW: null,

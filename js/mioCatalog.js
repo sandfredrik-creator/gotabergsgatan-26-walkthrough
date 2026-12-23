@@ -656,8 +656,8 @@ export const MIO_CATALOG = [
     priceSek: 14955,
     finishes: [
       { name: 'White / Gunnared Grey', hex: '#f2efe8', legHex: '#ece9e2', seatHex: '#7e8286' },
-      { name: 'Brown / Orrsta Light Grey', hex: '#6b4c35', legHex: '#5a3f2b', seatHex: '#cbc7be' },
-      { name: 'Black / Gunnared Beige', hex: '#2d2e30', legHex: '#252629', seatHex: '#cfc6b6' },
+      { name: 'Brown / Gunnared Grey', hex: '#6b4c35', legHex: '#5a3f2b', seatHex: '#5e6166' },
+      { name: 'Black / Gunnared Dark Grey', hex: '#2d2e30', legHex: '#252629', seatHex: '#4b4e53' },
     ],
   },
   {
@@ -696,8 +696,8 @@ export const MIO_CATALOG = [
     priceSek: 995,
     finishes: [
       { name: 'White / Gunnared Grey', hex: '#ece9e2', legHex: '#ece9e2', seatHex: '#7e8286' },
-      { name: 'Brown / Orrsta Light Grey', hex: '#5a3f2b', legHex: '#5a3f2b', seatHex: '#cbc7be' },
-      { name: 'Black / Gunnared Beige', hex: '#252629', legHex: '#252629', seatHex: '#cfc6b6' },
+      { name: 'Brown / Gunnared Grey', hex: '#5a3f2b', legHex: '#5a3f2b', seatHex: '#5e6166' },
+      { name: 'Black / Gunnared Dark Grey', hex: '#252629', legHex: '#252629', seatHex: '#4b4e53' },
     ],
   },
   {
