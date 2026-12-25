@@ -128,6 +128,48 @@ export const MIO_CATALOG = [
 
   // --- TABLES & DINING ---
   {
+    id: 'lindholm-dining-240',
+    brand: 'Mio',
+    name: 'Lindholm Matsalsbord 240×105',
+    series: 'Lindholm',
+    keywords: 'lindholm sekelskifte matsalsbord 240 walnut oak pedestal dining table',
+    category: 'dining',
+    w: 2.40,
+    d: 1.05,
+    h: 0.75,
+    shape: 'rect',
+    modelType: 'pedestal_dining_table',
+    walkable: false,
+    priceSek: 12995,
+    finishes: [
+      { name: 'Smoked Walnut / Brass', hex: '#61432f', legHex: '#4f3524' },
+      { name: 'Warm Oiled Oak / Brass', hex: '#b58b57', legHex: '#9c7445' },
+      { name: 'Matte Espresso Ash / Brass', hex: '#312c29', legHex: '#25211e' },
+      { name: 'Whitewashed Oak', hex: '#cfb593', legHex: '#b89e7c' },
+    ],
+  },
+  {
+    id: 'lindholm-salon-chair',
+    brand: 'Mio',
+    name: 'Lindholm Klädd Matsalsstol',
+    series: 'Lindholm Stol',
+    keywords: 'lindholm salon upholstered dining armchair velvet linen walnut oak',
+    category: 'dining',
+    w: 0.54,
+    d: 0.56,
+    h: 0.84,
+    shape: 'rect',
+    modelType: 'salon_chair',
+    walkable: false,
+    priceSek: 2495,
+    finishes: [
+      { name: 'Warm Oat Linen / Smoked Walnut', hex: '#5a3f2d', legHex: '#4f3524', seatHex: '#ded5c5' },
+      { name: 'Sage Velvet / Smoked Walnut', hex: '#5a3f2d', legHex: '#4f3524', seatHex: '#4f6456' },
+      { name: 'Terracotta Linen / Walnut', hex: '#5a3f2d', legHex: '#4f3524', seatHex: '#a35d46' },
+      { name: 'Charcoal Wool / Black Ash', hex: '#2c2d30', legHex: '#232427', seatHex: '#52565c' },
+    ],
+  },
+  {
     id: 'wilma-dining-6',
     name: 'Wilma Matgrupp 6 platser',
     series: 'Wilma 6-sit',
@@ -442,6 +484,27 @@ export const MIO_CATALOG = [
   },
 
   // --- RUGS (walkable & resizable!) ---
+  {
+    id: 'salong-heritage-rug',
+    brand: 'Mio',
+    name: 'Sekelskifte Mönstrad Ullmatta 280×400',
+    series: 'Sekelskifte',
+    keywords: 'sekelskifte persian vintage heritage bordered wool rug carpet 280 400 dining',
+    category: 'rug',
+    w: 2.80,
+    d: 4.00,
+    h: 0.015,
+    shape: 'rect',
+    modelType: 'rug_rect',
+    walkable: true,
+    resizable: true,
+    priceSek: 8995,
+    finishes: [
+      { name: 'Antique Terracotta & Ivory', hex: '#a4644d' },
+      { name: 'Faded Slate Blue & Cream', hex: '#5d6b76' },
+      { name: 'Sage Olive & Sand', hex: '#7c8573' },
+    ],
+  },
   {
     id: 'braid-rug-250',
     name: 'Braid Ullmatta 250×350',
@@ -1403,7 +1466,7 @@ export function collectFurnitureSeats(items = []) {
         seatY: 0.43,
         kind: 'armchair',
       });
-    } else if (mt === 'chair' || mt === 'bergmund_chair' || mt === 'ekedalen_chair') {
+    } else if (mt === 'chair' || mt === 'bergmund_chair' || mt === 'ekedalen_chair' || mt === 'salon_chair') {
       const w = item.customW || spec.w;
       const d = item.customD || spec.d;
       const sx = w / 2 + 0.34;
@@ -1606,6 +1669,7 @@ function detectFabricStyle(catalogItem, fin) {
 
 function detectRugStyle(catalogItem) {
   const id = (catalogItem?.id || '').toLowerCase();
+  if (id.includes('salong') || id.includes('heritage')) return 'salon_heritage';
   if (id.includes('stockholm')) return 'flatweave_stockholm';
   if (id.includes('lohals')) return 'jute';
   if (id.includes('braid') || id.includes('olivia')) return 'braid_wool';
@@ -1696,6 +1760,8 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
     modelType === 'chair' ||
     modelType === 'bergmund_chair' ||
     modelType === 'ekedalen_chair' ||
+    modelType === 'salon_chair' ||
+    modelType === 'pedestal_dining_table' ||
     modelType === 'sideboard' ||
     modelType === 'tv_bench' ||
     modelType === 'bookshelf' ||
@@ -1911,6 +1977,174 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
       addBox(0.038, seatH - 0.04, 0.038, sx * (w / 2 - 0.055), (seatH - 0.04) / 2, d / 2 - 0.055, legMat);
       addBox(0.038, seatH - 0.04, 0.038, sx * (w / 2 - 0.055), (seatH - 0.04) / 2, -d / 2 + 0.055, legMat);
     }
+  } else if (modelType === 'pedestal_dining_table') {
+    const brassMat = new THREE.MeshStandardMaterial({
+      color: 0xc8a454,
+      roughness: 0.28,
+      metalness: 0.88,
+      envMapIntensity: 1.35,
+    });
+    const topT = 0.040;
+    // Chamfered architectural solid walnut/oak tabletop + recessed apron
+    addBox(w, 0.024, d, 0, h - 0.012, 0);
+    addBox(w - 0.036, 0.016, d - 0.036, 0, h - 0.032, 0, legMat);
+    addBox(w - 0.42, 0.042, d - 0.34, 0, h - topT - 0.021, 0, legMat);
+
+    // Twin fluted architectural cylinder pedestals + solid floor plinths + brass foot collars
+    const pedOffset = w * 0.27;
+    const pedH = h - topT - 0.055;
+    for (const sx of [-1, 1]) {
+      const px = sx * pedOffset;
+      const plinth = addBox(0.32, 0.036, d * 0.56, px, 0.018, 0, legMat);
+      plinth.castShadow = true;
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.155, 0.034, 24), brassMat);
+      collar.position.set(px, 0.052, 0);
+      group.add(collar);
+
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.138, pedH, 24), legMat);
+      core.position.set(px, 0.055 + pedH / 2, 0);
+      core.castShadow = true;
+      core.receiveShadow = true;
+      group.add(core);
+
+      // Vertical architectural flutes around pedestal
+      for (let f = 0; f < 10; f++) {
+        const a = (f / 10) * Math.PI * 2;
+        const flute = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.020, pedH - 0.03, 8), mainMat);
+        flute.position.set(px + Math.cos(a) * 0.122, 0.055 + pedH / 2, Math.sin(a) * 0.122);
+        flute.castShadow = true;
+        group.add(flute);
+      }
+    }
+    // Lower horizontal stretcher beam connecting twin pedestals
+    addBox(pedOffset * 2, 0.055, 0.075, 0, 0.14, 0, legMat);
+  } else if (modelType === 'salon_chair') {
+    const seatTopY = 0.46;
+    const cushionH = 0.075;
+    const seatBottomY = seatTopY - cushionH;
+    const fnLow = (fin.name || '').toLowerCase();
+    const upStyle = fnLow.includes('velvet') ? 'velvet' : fnLow.includes('wool') ? 'melange' : 'linen';
+    const seatMat = createTextileMaterial({
+      style: upStyle,
+      color: fin.seatHex || '#ded5c5',
+    });
+    seatMat.userData.isTextile = true;
+
+    const brassTipMat = new THREE.MeshStandardMaterial({
+      color: 0xc8a454,
+      roughness: 0.28,
+      metalness: 0.88,
+      envMapIntensity: 1.3,
+    });
+
+    // 4 slim tapered solid-wood round legs with brushed brass ferrules
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const lx = sx * (w / 2 - 0.065);
+        const lz = sz * (d / 2 - 0.075);
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.013, seatBottomY, 12), legMat);
+        leg.position.set(lx, seatBottomY / 2 + 0.03, lz);
+        leg.rotation.z = sx * -0.06;
+        leg.rotation.x = sz * 0.06;
+        leg.castShadow = true;
+        leg.receiveShadow = true;
+        group.add(leg);
+
+        const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.012, 0.042, 10), brassTipMat);
+        tip.position.set(lx + sx * 0.012, 0.021, lz + sz * 0.012);
+        tip.rotation.z = sx * -0.06;
+        tip.rotation.x = sz * 0.06;
+        group.add(tip);
+      }
+    }
+
+    // Wooden sub-frame + rounded upholstered salon cushion (matte fabric)
+    addBox(w - 0.08, 0.032, d - 0.10, 0, seatBottomY + 0.016, 0.01, legMat);
+    const seatPad = new THREE.Mesh(
+      new THREE.CylinderGeometry(w * 0.44, w * 0.45, cushionH, 24),
+      seatMat
+    );
+    seatPad.position.set(0, seatTopY - cushionH / 2, 0.025);
+    seatPad.scale.set(1.0, 1.0, 0.96);
+    seatPad.castShadow = true;
+    seatPad.receiveShadow = true;
+    group.add(seatPad);
+
+    // Smooth continuous swept U-arc upholstered backrest + sloped arm wings
+    const segs = 28;
+    const backArcH = h - seatTopY + 0.04;
+    const thickness = 0.068;
+    const rxi = w * 0.43 - thickness * 0.5;
+    const rzi = d * 0.42 - thickness * 0.5;
+    const rxo = w * 0.43 + thickness * 0.5;
+    const rzo = d * 0.42 + thickness * 0.5;
+    const baseZ = 0.03;
+    const botY = seatTopY - 0.025;
+
+    const stations = [];
+    let arcDist = 0;
+    for (let s = 0; s <= segs; s++) {
+      const t = s / segs;
+      const ang = (t - 0.5) * Math.PI * 1.15;
+      const topH = backArcH * (1 - 0.36 * Math.pow(Math.abs(t - 0.5) * 2, 1.8));
+      const topY = botY + topH;
+      const ix = Math.sin(ang) * rxi;
+      const iz = -Math.cos(ang) * rzi + baseZ;
+      const ox = Math.sin(ang) * rxo;
+      const oz = -Math.cos(ang) * rzo + baseZ;
+      if (s > 0) {
+        const prev = stations[s - 1];
+        arcDist += Math.hypot(ox - prev.ox, oz - prev.oz);
+      }
+      stations.push({ ix, iz, ox, oz, topY, arcDist });
+    }
+
+    const posArr = [];
+    const uvArr = [];
+    const pushTri = (ax, ay, az, au, av, bx, by, bz, bu, bv, cx, cy, cz, cu, cv) => {
+      posArr.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+      uvArr.push(au, av, bu, bv, cu, cv);
+    };
+    const pushQuad = (ax, ay, az, au, av, bx, by, bz, bu, bv, cx, cy, cz, cu, cv, dx, dy, dz, du, dv) => {
+      pushTri(ax, ay, az, au, av, bx, by, bz, bu, bv, dx, dy, dz, du, dv);
+      pushTri(bx, by, bz, bu, bv, cx, cy, cz, cu, cv, dx, dy, dz, du, dv);
+    };
+
+    const uvScale = 2.2;
+    for (let s = 0; s < segs; s++) {
+      const a = stations[s];
+      const b = stations[s + 1];
+      const u0 = a.arcDist * uvScale;
+      const u1 = b.arcDist * uvScale;
+      const v0 = 0;
+      const v1a = (a.topY - botY) * uvScale;
+      const v1b = (b.topY - botY) * uvScale;
+
+      // Outer back wall (-N)
+      pushQuad(a.ox, botY, a.oz, u0, v0, a.ox, a.topY, a.oz, u0, v1a, b.ox, b.topY, b.oz, u1, v1b, b.ox, botY, b.oz, u1, v0);
+      // Inner curved seat-facing wall (+N)
+      pushQuad(a.ix, botY, a.iz, u0, v0, b.ix, botY, b.iz, u1, v0, b.ix, b.topY, b.iz, u1, v1b, a.ix, a.topY, a.iz, u0, v1a);
+      // Top smooth rounded rim (+Y)
+      pushQuad(a.ix, a.topY, a.iz, u0, 0, b.ix, b.topY, b.iz, u1, 0, b.ox, b.topY, b.oz, u1, 0.15, a.ox, a.topY, a.oz, u0, 0.15);
+      // Bottom rim (-Y)
+      pushQuad(a.ix, botY, a.iz, u0, 0, a.ox, botY, a.oz, u0, 0.15, b.ox, botY, b.oz, u1, 0.15, b.ix, botY, b.iz, u1, 0);
+    }
+    // Close left/right arm-front end caps
+    {
+      const s0 = stations[0];
+      pushQuad(s0.ix, botY, s0.iz, 0, 0, s0.ix, s0.topY, s0.iz, 0, 0.6, s0.ox, s0.topY, s0.oz, 0.15, 0.6, s0.ox, botY, s0.oz, 0.15, 0);
+      const sN = stations[segs];
+      pushQuad(sN.ox, botY, sN.oz, 0, 0, sN.ox, sN.topY, sN.oz, 0, 0.6, sN.ix, sN.topY, sN.iz, 0.15, 0.6, sN.ix, botY, sN.iz, 0.15, 0);
+    }
+
+    const shellGeo = new THREE.BufferGeometry();
+    shellGeo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
+    shellGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvArr, 2));
+    shellGeo.computeVertexNormals();
+    const shell = new THREE.Mesh(shellGeo, seatMat);
+    shell.castShadow = true;
+    shell.receiveShadow = true;
+    group.add(shell);
   } else if (modelType === 'ekedalen_chair') {
     const seatTopY = 0.48;
     const cushionH = 0.046;
@@ -2307,7 +2541,8 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
       clearcoat: 0.0,
       envMapIntensity: 0.0,
     });
-    const geo = scaleBoxMetricUVs(new THREE.BoxGeometry(w, h, d), w, h, d, 1.35);
+    const rawGeo = new THREE.BoxGeometry(w, h, d);
+    const geo = rugStyle === 'salon_heritage' ? rawGeo : scaleBoxMetricUVs(rawGeo, w, h, d, 1.35);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.y = h / 2 + 0.002;
     mesh.receiveShadow = true;

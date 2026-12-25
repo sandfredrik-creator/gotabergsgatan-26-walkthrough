@@ -1681,11 +1681,33 @@ export class Planner2D {
         ctx.fillRect(-pw / 2, -pd / 2, pw, 0.14 * scale);
         ctx.fillStyle = fin.duvetHex || '#ffffff';
         ctx.fillRect(-pw / 2 + 4, -pd / 2 + 0.16 * scale, pw - 8, pd * 0.22);
-      } else if (spec.modelType === 'sofa' || spec.modelType === 'chair' || spec.modelType === 'bergmund_chair' || spec.modelType === 'ekedalen_chair' || spec.modelType === 'armchair') {
-        ctx.fillRect(-pw / 2, -pd / 2, pw, Math.max(4, pd * 0.18));
-        if (spec.modelType === 'armchair') {
-          ctx.fillRect(-pw / 2, -pd / 2, Math.max(3, pw * 0.14), pd * 0.85);
-          ctx.fillRect(pw / 2 - Math.max(3, pw * 0.14), -pd / 2, Math.max(3, pw * 0.14), pd * 0.85);
+      } else if (spec.modelType === 'sofa' || spec.modelType === 'chair' || spec.modelType === 'bergmund_chair' || spec.modelType === 'ekedalen_chair' || spec.modelType === 'salon_chair' || spec.modelType === 'armchair') {
+        if (spec.modelType === 'salon_chair') {
+          ctx.fillStyle = fin.seatHex || '#ded5c5';
+          ctx.beginPath();
+          ctx.arc(0, 0, Math.min(pw, pd) * 0.44, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = fin.hex;
+          ctx.lineWidth = Math.max(3, pd * 0.16);
+          ctx.beginPath();
+          ctx.arc(0, 0.02 * scale, Math.min(pw, pd) * 0.40, Math.PI * 0.92, Math.PI * 2.08);
+          ctx.stroke();
+          ctx.lineWidth = 1.2;
+        } else {
+          ctx.fillRect(-pw / 2, -pd / 2, pw, Math.max(4, pd * 0.18));
+          if (spec.modelType === 'armchair') {
+            ctx.fillRect(-pw / 2, -pd / 2, Math.max(3, pw * 0.14), pd * 0.85);
+            ctx.fillRect(pw / 2 - Math.max(3, pw * 0.14), -pd / 2, Math.max(3, pw * 0.14), pd * 0.85);
+          }
+        }
+      } else if (spec.modelType === 'pedestal_dining_table') {
+        ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(-pw / 2 + 3, -pd / 2 + 3, pw - 6, pd - 6);
+        for (const sx of [-1, 1]) {
+          ctx.beginPath();
+          ctx.arc(sx * pw * 0.27, 0, Math.max(4, pd * 0.14), 0, Math.PI * 2);
+          ctx.stroke();
         }
       } else if (spec.modelType === 'desk' || spec.modelType === 'alex_desk') {
         ctx.fillRect(-pw / 2 + 4, -pd / 2 + 4, pw - 8, 3);
@@ -1702,9 +1724,20 @@ export class Planner2D {
           }
         }
       } else if (spec.modelType === 'rug_rect') {
-        ctx.strokeStyle = 'rgba(0,0,0,0.16)';
-        ctx.lineWidth = 1;
+        ctx.strokeStyle = spec.id === 'salong-heritage-rug' ? 'rgba(48, 52, 60, 0.42)' : 'rgba(0,0,0,0.16)';
+        ctx.lineWidth = spec.id === 'salong-heritage-rug' ? 2.5 : 1;
         ctx.strokeRect(-pw / 2 + 4, -pd / 2 + 4, pw - 8, pd - 8);
+        if (spec.id === 'salong-heritage-rug') {
+          ctx.lineWidth = 1;
+          ctx.strokeRect(-pw / 2 + 9, -pd / 2 + 9, pw - 18, pd - 18);
+          ctx.beginPath();
+          ctx.moveTo(0, -pd * 0.20);
+          ctx.lineTo(pw * 0.20, 0);
+          ctx.lineTo(0, pd * 0.20);
+          ctx.lineTo(-pw * 0.20, 0);
+          ctx.closePath();
+          ctx.stroke();
+        }
       }
     }
 

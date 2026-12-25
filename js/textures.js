@@ -834,6 +834,75 @@ export function getRugTextures(rugStyle = 'braid_wool', baseHex = '#e6dfd1') {
           ctx.fillRect(x, y + 1, 9, rowH - 3);
         }
       }
+    } else if (rugStyle === 'salon_heritage') {
+      // Turn-of-the-century woven wool Persian/Kilim salon rug with triple framed border & central diamond medallion
+      const lum = (rgb[0] + rgb[1] + rgb[2]) / 3;
+      const borderCol = lum > 155 ? '#46525c' : '#e6dccb';
+      const innerAccent = lum > 155 ? '#9c5b44' : '#c7b59a';
+      const darkLine = shiftRgbMul(rgb, 0.52);
+
+      // Soft warm muted vintage base field
+      ctx.fillStyle = shiftRgbMul(rgb, 1.02);
+      ctx.fillRect(0, 0, s, s);
+
+      // Subtle fringed cream top/bottom woven selvedge strips
+      ctx.fillStyle = '#ddd4c3';
+      ctx.fillRect(0, 0, s, 8);
+      ctx.fillRect(0, s - 8, s, 8);
+
+      // Outer heritage border band
+      ctx.strokeStyle = borderCol;
+      ctx.lineWidth = 28;
+      ctx.strokeRect(22, 22, s - 44, s - 44);
+
+      // Delicate geometric guard borders
+      ctx.strokeStyle = darkLine;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(38, 38, s - 76, s - 76);
+      ctx.strokeStyle = innerAccent;
+      ctx.lineWidth = 6;
+      ctx.strokeRect(46, 46, s - 92, s - 92);
+
+      // Corner ornaments
+      for (const [cx, cy] of [[68, 68], [s - 68, 68], [68, s - 68], [s - 68, s - 68]]) {
+        ctx.fillStyle = borderCol;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 18);
+        ctx.lineTo(cx + 18, cy);
+        ctx.lineTo(cx, cy + 18);
+        ctx.lineTo(cx - 18, cy);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Layered stepped central salon medallion
+      const drawDiamond = (rx, ry, fillStyle) => {
+        ctx.fillStyle = fillStyle;
+        ctx.beginPath();
+        ctx.moveTo(s / 2, s / 2 - ry);
+        ctx.lineTo(s / 2 + rx, s / 2);
+        ctx.lineTo(s / 2, s / 2 + ry);
+        ctx.lineTo(s / 2 - rx, s / 2);
+        ctx.closePath();
+        ctx.fill();
+      };
+      drawDiamond(112, 132, borderCol);
+      drawDiamond(88, 104, innerAccent);
+      drawDiamond(56, 68, shiftRgbMul(rgb, 0.94));
+      drawDiamond(24, 30, darkLine);
+
+      // Fine hand-knotted wool abrash texture overlay across entire rug
+      for (let y = 0; y < s; y += 3) {
+        const abrash = (seededNoise(y, 131) - 0.5) * 0.09;
+        ctx.fillStyle = abrash >= 0 ? 'rgba(255,250,240,0.065)' : 'rgba(28,22,18,0.07)';
+        ctx.fillRect(0, y, s, 2);
+      }
+      for (let i = 0; i < 6500; i++) {
+        const x = (seededNoise(i, 132) * s) | 0;
+        const y = (seededNoise(i, 133) * s) | 0;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.055)';
+        ctx.fillRect(x, y, 2, 2);
+      }
     } else {
       // 'tufted_wool' — lush cut-pile tufted wool flecks & heather
       for (let i = 0; i < 6500; i++) {

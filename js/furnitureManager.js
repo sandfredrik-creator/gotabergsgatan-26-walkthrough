@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { collectFurnitureSeats, createFurnitureMesh, getCatalogItem, populateCoatRackCoats } from './mioCatalog.js';
 
-const STORAGE_KEY = 'apartment_mio_furniture_v10';
+const STORAGE_KEY = 'apartment_mio_furniture_v11';
 const PREV_V3_STORAGE_KEY = 'apartment_mio_furniture_v3';
 const PREV_163_STORAGE_KEY = 'apartment_mio_furniture_v2';
 const LEGACY_STORAGE_KEY = 'apartment_mio_furniture_v1';
@@ -22,15 +22,17 @@ export const STARTER_LAYOUT = [
   { catalogId: 'pot-olive', x: 0.58, z: -0.58, rotationDeg: 0, finishIndex: 0 },
   { catalogId: 'fejka-monstera-ikea', x: 0.62, z: -5.05, rotationDeg: 0, finishIndex: 0 },
 
-  // VARDAGSRUM / ALLRUM (East, paneled walls) — White Mio Wilma 105×190 Dining Table + 6 discontinued IKEA EKEDALEN chairs (matching kitchen), rug, chandelier, sideboard, reading corner, lamp & plant
-  { catalogId: 'fermo-rug-160', x: 10.30, z: -3.40, rotationDeg: 0, finishIndex: 0, customW: 2.80, customD: 4.10 },
-  { catalogId: 'wilma-table-190', x: 10.30, z: -3.40, rotationDeg: 90, finishIndex: 3 },
-  { catalogId: 'ekedalen-chair-ikea', x: 9.54, z: -3.98, rotationDeg: -90, finishIndex: 0 },
-  { catalogId: 'ekedalen-chair-ikea', x: 9.54, z: -3.40, rotationDeg: -90, finishIndex: 0 },
-  { catalogId: 'ekedalen-chair-ikea', x: 9.54, z: -2.82, rotationDeg: -90, finishIndex: 0 },
-  { catalogId: 'ekedalen-chair-ikea', x: 11.06, z: -3.98, rotationDeg: 90, finishIndex: 0 },
-  { catalogId: 'ekedalen-chair-ikea', x: 11.06, z: -3.40, rotationDeg: 90, finishIndex: 0 },
-  { catalogId: 'ekedalen-chair-ikea', x: 11.06, z: -2.82, rotationDeg: 90, finishIndex: 0 },
+  // VARDAGSRUM / ALLRUM (East, paneled walls) — Gothenburg sekelskifte salon ensemble: Smoked Walnut 240×105 pedestal dining table, 8 upholstered Lindholm salon chairs, Heritage bordered wool carpet, chandelier, sideboard, reading corner, lamp & plant
+  { catalogId: 'salong-heritage-rug', x: 10.30, z: -3.40, rotationDeg: 0, finishIndex: 0, customW: 2.90, customD: 4.10 },
+  { catalogId: 'lindholm-dining-240', x: 10.30, z: -3.40, rotationDeg: 90, finishIndex: 0 },
+  { catalogId: 'lindholm-salon-chair', x: 9.50, z: -4.16, rotationDeg: -90, finishIndex: 0 },
+  { catalogId: 'lindholm-salon-chair', x: 9.50, z: -3.40, rotationDeg: -90, finishIndex: 0 },
+  { catalogId: 'lindholm-salon-chair', x: 9.50, z: -2.64, rotationDeg: -90, finishIndex: 0 },
+  { catalogId: 'lindholm-salon-chair', x: 11.10, z: -4.16, rotationDeg: 90, finishIndex: 0 },
+  { catalogId: 'lindholm-salon-chair', x: 11.10, z: -3.40, rotationDeg: 90, finishIndex: 0 },
+  { catalogId: 'lindholm-salon-chair', x: 11.10, z: -2.64, rotationDeg: 90, finishIndex: 0 },
+  { catalogId: 'lindholm-salon-chair', x: 10.30, z: -4.92, rotationDeg: 0, finishIndex: 0 },
+  { catalogId: 'lindholm-salon-chair', x: 10.30, z: -1.88, rotationDeg: 180, finishIndex: 0 },
   { catalogId: 'mio-chloe-pendant', x: 10.30, z: -3.40, rotationDeg: 0, finishIndex: 0, isOn: true },
   { catalogId: 'timeout-chair', x: 11.72, z: -6.55, rotationDeg: 50, finishIndex: 0 },
   { catalogId: 'wilma-sideboard', x: 10.30, z: -0.24, rotationDeg: 180, finishIndex: 0 },
@@ -388,7 +390,7 @@ export class FurnitureManager {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) {
-        // First startup on v10: load default furniture layout cleanly
+        // First startup on v11: load default furniture layout cleanly
         this.items = STARTER_LAYOUT.map((entry) => ({
           uid: this.makeUid(),
           customW: null,
