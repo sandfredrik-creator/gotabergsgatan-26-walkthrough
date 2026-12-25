@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { collectFurnitureSeats, createFurnitureMesh, getCatalogItem, populateCoatRackCoats } from './mioCatalog.js';
 
-const STORAGE_KEY = 'apartment_mio_furniture_v8';
+const STORAGE_KEY = 'apartment_mio_furniture_v9';
 const PREV_V3_STORAGE_KEY = 'apartment_mio_furniture_v3';
 const PREV_163_STORAGE_KEY = 'apartment_mio_furniture_v2';
 const LEGACY_STORAGE_KEY = 'apartment_mio_furniture_v1';
@@ -22,9 +22,15 @@ export const STARTER_LAYOUT = [
   { catalogId: 'pot-olive', x: 0.58, z: -0.58, rotationDeg: 0, finishIndex: 0 },
   { catalogId: 'fejka-monstera-ikea', x: 0.62, z: -5.05, rotationDeg: 0, finishIndex: 0 },
 
-  // VARDAGSRUM / ALLRUM (East, paneled walls) — 8-seat STRANDTORP / BERGMUND Dining Room, rug, chandelier, sideboard, reading corner, lamp & plant
+  // VARDAGSRUM / ALLRUM (East, paneled walls) — White Mio Wilma 105×190 Dining Table + 6 kitchen-matching Wilma chairs, rug, chandelier, sideboard, reading corner, lamp & plant
   { catalogId: 'fermo-rug-160', x: 10.30, z: -3.40, rotationDeg: 0, finishIndex: 0, customW: 2.80, customD: 4.10 },
-  { catalogId: 'strandtorp-bergmund-8', x: 10.30, z: -3.40, rotationDeg: 90, finishIndex: 2 },
+  { catalogId: 'wilma-table-190', x: 10.30, z: -3.40, rotationDeg: 90, finishIndex: 3 },
+  { catalogId: 'wilma-chair', x: 9.56, z: -3.98, rotationDeg: -90, finishIndex: 0 },
+  { catalogId: 'wilma-chair', x: 9.56, z: -3.40, rotationDeg: -90, finishIndex: 0 },
+  { catalogId: 'wilma-chair', x: 9.56, z: -2.82, rotationDeg: -90, finishIndex: 0 },
+  { catalogId: 'wilma-chair', x: 11.04, z: -3.98, rotationDeg: 90, finishIndex: 0 },
+  { catalogId: 'wilma-chair', x: 11.04, z: -3.40, rotationDeg: 90, finishIndex: 0 },
+  { catalogId: 'wilma-chair', x: 11.04, z: -2.82, rotationDeg: 90, finishIndex: 0 },
   { catalogId: 'mio-chloe-pendant', x: 10.30, z: -3.40, rotationDeg: 0, finishIndex: 0, isOn: true },
   { catalogId: 'timeout-chair', x: 11.72, z: -6.55, rotationDeg: 50, finishIndex: 0 },
   { catalogId: 'wilma-sideboard', x: 10.30, z: -0.24, rotationDeg: 180, finishIndex: 0 },
@@ -382,7 +388,7 @@ export class FurnitureManager {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) {
-        // First startup on v8: load default furniture layout cleanly
+        // First startup on v9: load default furniture layout cleanly
         this.items = STARTER_LAYOUT.map((entry) => ({
           uid: this.makeUid(),
           customW: null,
