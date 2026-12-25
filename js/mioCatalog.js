@@ -758,6 +758,27 @@ export const MIO_CATALOG = [
     ],
   },
   {
+    id: 'ekedalen-chair-ikea',
+    brand: 'IKEA',
+    name: 'IKEA EKEDALEN Stol (Discontinued)',
+    series: 'EKEDALEN',
+    keywords: 'ekedalen ikea dining chair discontinued utgangen white oak',
+    category: 'dining',
+    w: 0.45,
+    d: 0.51,
+    h: 0.95,
+    shape: 'rect',
+    modelType: 'ekedalen_chair',
+    walkable: false,
+    priceSek: 795,
+    finishes: [
+      { name: 'White / Orrsta Light Grey', hex: '#f2f0ea', legHex: '#eceae4', seatHex: '#b8b9bb' },
+      { name: 'Oak / Orrsta Light Grey', hex: '#bf9866', legHex: '#b58e5c', seatHex: '#b8b9bb' },
+      { name: 'Dark Brown / Orrsta Light Grey', hex: '#4f3828', legHex: '#443022', seatHex: '#b8b9bb' },
+      { name: 'White / Hakebo Beige', hex: '#f2f0ea', legHex: '#eceae4', seatHex: '#d4cab8' },
+    ],
+  },
+  {
     id: 'odger-chair-ikea',
     brand: 'IKEA',
     name: 'IKEA ODGER Matstol',
@@ -1382,7 +1403,7 @@ export function collectFurnitureSeats(items = []) {
         seatY: 0.43,
         kind: 'armchair',
       });
-    } else if (mt === 'chair' || mt === 'bergmund_chair') {
+    } else if (mt === 'chair' || mt === 'bergmund_chair' || mt === 'ekedalen_chair') {
       const w = item.customW || spec.w;
       const d = item.customD || spec.d;
       const sx = w / 2 + 0.34;
@@ -1399,8 +1420,8 @@ export function collectFurnitureSeats(items = []) {
         approachCandidates: [appR, appL, appF, appB],
         forwardYaw,
         actorYaw,
-        eyeY: 1.16,
-        seatY: 0.46,
+        eyeY: mt === 'ekedalen_chair' ? 1.18 : 1.16,
+        seatY: mt === 'ekedalen_chair' ? 0.48 : 0.46,
         kind: 'dining_chair',
       });
     } else if (mt === 'dining_group_6') {
@@ -1674,6 +1695,7 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
     modelType === 'dining_group_8' ||
     modelType === 'chair' ||
     modelType === 'bergmund_chair' ||
+    modelType === 'ekedalen_chair' ||
     modelType === 'sideboard' ||
     modelType === 'tv_bench' ||
     modelType === 'bookshelf' ||
@@ -1889,6 +1911,54 @@ export function createFurnitureMesh(catalogItem, finishIndex = 0, customW = null
       addBox(0.038, seatH - 0.04, 0.038, sx * (w / 2 - 0.055), (seatH - 0.04) / 2, d / 2 - 0.055, legMat);
       addBox(0.038, seatH - 0.04, 0.038, sx * (w / 2 - 0.055), (seatH - 0.04) / 2, -d / 2 + 0.055, legMat);
     }
+  } else if (modelType === 'ekedalen_chair') {
+    const seatTopY = 0.48;
+    const cushionH = 0.056;
+    const apronH = 0.048;
+    const seatBottomY = seatTopY - cushionH;
+    const apronBottomY = seatBottomY - apronH;
+    const seatMat = createTextileMaterial({
+      style: 'melange',
+      color: fin.seatHex || '#b8b9bb',
+    });
+    seatMat.userData.isTextile = true;
+
+    // Removable upholstered Orrsta/Hakebo seat cushion + supportive wooden frame aprons
+    addBox(w - 0.014, cushionH, d - 0.06, 0, seatTopY - cushionH / 2, 0.025, seatMat);
+    addBox(w - 0.05, apronH, d - 0.11, 0, apronBottomY + apronH / 2, 0.01, mainMat);
+
+    // 4 clean square tapered EKEDALEN legs (rear pair meets backrest base)
+    for (const sx of [-1, 1]) {
+      addBox(0.036, seatBottomY, 0.036, sx * (w / 2 - 0.042), seatBottomY / 2, d / 2 - 0.048, legMat);
+      addBox(0.036, seatBottomY, 0.038, sx * (w / 2 - 0.042), seatBottomY / 2, -d / 2 + 0.052, legMat);
+    }
+
+    // Signature slightly reclined tall EKEDALEN ladder-back (wide top rail + 2 slim lower rails)
+    const backPivot = new THREE.Group();
+    backPivot.position.set(0, seatBottomY, -d / 2 + 0.052);
+    backPivot.rotation.x = -0.075;
+    const backLen = h - seatBottomY;
+    for (const sx of [-1, 1]) {
+      const stile = new THREE.Mesh(new THREE.BoxGeometry(0.036, backLen, 0.028), mainMat);
+      stile.position.set(sx * (w / 2 - 0.042), backLen / 2, 0);
+      stile.castShadow = true;
+      stile.receiveShadow = true;
+      backPivot.add(stile);
+    }
+    // Signature wide curved-look horizontal top rail + two slim inner rails
+    const railW = w - 0.076;
+    for (const [ry, rh, rd] of [
+      [backLen - 0.078, 0.125, 0.024],
+      [backLen - 0.235, 0.042, 0.022],
+      [backLen - 0.345, 0.042, 0.022],
+    ]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(railW, rh, rd), mainMat);
+      rail.position.set(0, ry, 0.002);
+      rail.castShadow = true;
+      rail.receiveShadow = true;
+      backPivot.add(rail);
+    }
+    group.add(backPivot);
   } else if (modelType === 'bed') {
     const duvetHex = fin.duvetHex || '#f4f3ef';
     const duvetMat = createTextileMaterial({ style: 'cotton', color: duvetHex });

@@ -1681,7 +1681,7 @@ export class Planner2D {
         ctx.fillRect(-pw / 2, -pd / 2, pw, 0.14 * scale);
         ctx.fillStyle = fin.duvetHex || '#ffffff';
         ctx.fillRect(-pw / 2 + 4, -pd / 2 + 0.16 * scale, pw - 8, pd * 0.22);
-      } else if (spec.modelType === 'sofa' || spec.modelType === 'chair' || spec.modelType === 'bergmund_chair' || spec.modelType === 'armchair') {
+      } else if (spec.modelType === 'sofa' || spec.modelType === 'chair' || spec.modelType === 'bergmund_chair' || spec.modelType === 'ekedalen_chair' || spec.modelType === 'armchair') {
         ctx.fillRect(-pw / 2, -pd / 2, pw, Math.max(4, pd * 0.18));
         if (spec.modelType === 'armchair') {
           ctx.fillRect(-pw / 2, -pd / 2, Math.max(3, pw * 0.14), pd * 0.85);
