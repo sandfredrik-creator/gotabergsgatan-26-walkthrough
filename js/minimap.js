@@ -293,7 +293,7 @@ export class Minimap {
     }
   }
 
-  render(playerX, playerZ, playerYaw, currentRoomId, placedItems = [], interactiveDoors = [], residentMarkers = [], dogMarkers = [], toddlerMarkers = []) {
+  render(playerX, playerZ, playerYaw, currentRoomId, placedItems = [], interactiveDoors = [], residentMarkers = [], dogMarkers = [], toddlerMarkers = [], vacuumMarker = null) {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     const doorProgressMap = new Map(interactiveDoors.map((d) => [d.id, d.progress]));
@@ -448,6 +448,25 @@ export class Minimap {
       ctx.fill();
       ctx.lineWidth = 1.2;
       ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+    }
+
+    // 5b. Dreame L50 Ultra base station & live robot vacuum marker
+    if (vacuumMarker) {
+      const [bx, by] = this.toCanvas(vacuumMarker.baseX, vacuumMarker.baseZ);
+      ctx.fillStyle = '#f8fafc';
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 1;
+      ctx.fillRect(bx - 2.6, by - 2.8, 5.2, 5.6);
+      ctx.strokeRect(bx - 2.6, by - 2.8, 5.2, 5.6);
+
+      const [vx, vy] = this.toCanvas(vacuumMarker.x, vacuumMarker.z);
+      ctx.beginPath();
+      ctx.arc(vx, vy, 3.0, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = vacuumMarker.state === 'emptying' ? '#d97706' : '#0284c7';
       ctx.stroke();
     }
 

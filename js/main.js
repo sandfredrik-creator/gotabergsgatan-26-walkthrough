@@ -13,6 +13,7 @@ import { ShoppingListPanel } from './shoppingList.js';
 import { SoundEngine } from './soundEngine.js';
 import { ToddlerAgent } from './toddlerAgent.js';
 import { TvMusicVideoPlayer } from './tvMusicVideo.js';
+import { DreameL50Agent, VACUUM_BASE_COLLIDER } from './vacuumAgent.js';
 
 const canvas = document.getElementById('scene-canvas');
 const roomNameEl = document.getElementById('room-name');
@@ -37,6 +38,7 @@ const toddlersStepperEl = document.getElementById('toddlers-stepper');
 const toddlersCountLabelEl = document.getElementById('toddlers-count-label');
 const btnToddlersDec = document.getElementById('btn-toddlers-dec');
 const btnToddlersInc = document.getElementById('btn-toddlers-inc');
+const btnVacuum = document.getElementById('btn-vacuum');
 const lightingSelectorEl = document.getElementById('lighting-selector');
 const btnCeilingLights = document.getElementById('btn-ceiling-lights');
 const spotDimmerWrapEl = document.getElementById('spot-dimmer-wrap');
@@ -249,6 +251,7 @@ scene.add(sunLight);
 
 // --- Build Apartment ---
 const apartment = buildApartment(scene);
+apartment.boxColliders.push(VACUUM_BASE_COLLIDER);
 
 // --- Day / Evening / Night Lighting Conditions ---
 const LIGHTING_PRESETS = {
@@ -330,6 +333,7 @@ let ceilingLightsOn = true;
 let spotDimmerLevel = 1.0; // 0..1 for the 4 rows of 3 built-in ceiling spotlights
 let lastNonZeroSpotDimmer = 0.75;
 let furnitureManager = null;
+let vacuumAgent = null;
 
 function countActivePlacedLamps() {
   if (!furnitureManager) return 0;
@@ -443,6 +447,7 @@ function setLightingMode(mode) {
   }
 
   currentTvLightInt = p.tvLightInt;
+  if (vacuumAgent) vacuumAgent.setNightMode(currentLightingMode !== 'day');
   applyApartmentLights();
   lightingSelectorEl.querySelectorAll('.seg-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.light === currentLightingMode);
@@ -680,6 +685,21 @@ toddlersCountLabelEl.addEventListener('click', toggleToddlers);
 setPeopleCount(1);
 setDogsCount(1);
 setToddlersCount(0);
+
+// --- Dreame L50 Ultra (White) Robot Vacuum & Kitchen Base Station ---
+vacuumAgent = new DreameL50Agent(scene, apartment.interactiveDoors);
+vacuumAgent.setNightMode(currentLightingMode !== 'day');
+vacuumAgent.onChime = (x, z, kind) => soundEngine.playVacuumChime(x, z, kind);
+const syncVacuumButton = (state, label) => {
+  if (!btnVacuum) return;
+  btnVacuum.textContent = `Dreame L50: ${label}`;
+  btnVacuum.classList.toggle('active', state !== 'charging');
+};
+vacuumAgent.onStateChange = syncVacuumButton;
+syncVacuumButton(vacuumAgent.state, vacuumAgent.getStatusLabel());
+if (btnVacuum) {
+  btnVacuum.addEventListener('click', () => vacuumAgent.toggleCycle());
+}
 
 // --- Auto Tour ---
 const autoTour = new AutoTour(
@@ -1523,6 +1543,7 @@ function animate(now) {
   prevTime = now;
 
   if (planner.isOpen) {
+    soundEngine.updateVacuumHum(vacuumAgent.pos.x, vacuumAgent.pos.z, false, false);
     return;
   }
 
@@ -1557,6 +1578,9 @@ function animate(now) {
   for (const t of toddlers) {
     if (t.enabled) blockersBuf.push({ ref: t, x: t.pos.x, z: t.pos.z, radius: 0.22 });
   }
+  if (vacuumAgent.enabled && !['charging', 'emptying', 'docking'].includes(vacuumAgent.state)) {
+    blockersBuf.push({ ref: vacuumAgent, x: vacuumAgent.pos.x, z: vacuumAgent.pos.z, radius: 0.20 });
+  }
 
   const avoidCtx = {
     blockers: blockersBuf,
@@ -1569,6 +1593,13 @@ function animate(now) {
   for (const r of residents) r.update(dt, camera.position, avoidCtx, dogs);
   for (const d of dogs) d.update(dt, camera.position, avoidCtx);
   for (const t of toddlers) t.update(dt, camera.position, avoidCtx, dogs);
+  vacuumAgent.update(dt, avoidCtx);
+  soundEngine.updateVacuumHum(
+    vacuumAgent.pos.x,
+    vacuumAgent.pos.z,
+    vacuumAgent.isRunningAudio(),
+    vacuumAgent.isEmptyingAudio()
+  );
   tryStartConversations(residents, apartment.interactiveDoors);
   tryStartToasts(residents);
 
@@ -1623,7 +1654,8 @@ function animate(now) {
       apartment.interactiveDoors,
       residentMarkersBuf,
       dogMarkersBuf,
-      toddlerMarkersBuf
+      toddlerMarkersBuf,
+      vacuumAgent.getMapMarker()
     );
   }
 

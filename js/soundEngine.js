@@ -511,4 +511,103 @@ export class SoundEngine {
     lead.start(now);
     lead.stop(now + 0.34);
   }
+
+  playVacuumChime(wx, wz, kind = 'start') {
+    if (!this.enabled) return;
+    const node = this.connectSpatialOutput(wx, wz, 0.16, 10);
+    if (!node) return;
+    const { ctx, out, now } = node;
+
+    const seq =
+      kind === 'dock'
+        ? [[659.25, 0.0, 0.14], [523.25, 0.12, 0.22]]
+        : kind === 'return'
+          ? [[587.33, 0.0, 0.12], [783.99, 0.10, 0.18]]
+          : [[523.25, 0.0, 0.11], [659.25, 0.09, 0.12], [783.99, 0.18, 0.22]];
+
+    for (const [freq, off, dur] of seq) {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + off);
+      g.gain.setValueAtTime(0.0008, now + off);
+      g.gain.linearRampToValueAtTime(0.45, now + off + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + off + dur);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(now + off);
+      osc.stop(now + off + dur + 0.02);
+    }
+  }
+
+  // Continuous, subtle spatialized Dreame L50 robot vacuum airflow hum (plus gentle auto-empty swell at dock)
+  updateVacuumHum(wx, wz, isRunning, isEmptying) {
+    if (!this.enabled || !this.ctx || !this.masterGain || this.ctx.state !== 'running') {
+      if (this._vacGain && this.ctx) {
+        this._vacGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08);
+      }
+      return;
+    }
+
+    const active = Boolean(isRunning || isEmptying);
+    const sp = active ? this.spatialize(wx, wz, isEmptying ? 10.5 : 7.8) : null;
+    if (!sp) {
+      if (this._vacGain) {
+        this._vacGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.12);
+      }
+      return;
+    }
+
+    // Lazily create a lightweight continuous filtered-noise + soft brushless-motor voice
+    if (!this._vacGain && this.noiseBuffer) {
+      const ctx = this.ctx;
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.noiseBuffer;
+      noise.loop = true;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 340;
+      filter.Q.value = 0.85;
+
+      const motor = ctx.createOscillator();
+      motor.type = 'triangle';
+      motor.frequency.value = 168;
+      const motorGain = ctx.createGain();
+      motorGain.gain.value = 0.18;
+
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+
+      const panner = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
+
+      noise.connect(filter);
+      filter.connect(gain);
+      motor.connect(motorGain);
+      motorGain.connect(gain);
+      if (panner) {
+        gain.connect(panner);
+        panner.connect(this.masterGain);
+      } else {
+        gain.connect(this.masterGain);
+      }
+
+      noise.start();
+      motor.start();
+      this._vacGain = gain;
+      this._vacFilter = filter;
+      this._vacMotor = motor;
+      this._vacPanner = panner;
+    }
+
+    if (!this._vacGain) return;
+    const now = this.ctx.currentTime;
+    const baseLevel = isEmptying ? 0.085 : 0.036;
+    this._vacGain.gain.setTargetAtTime(baseLevel * sp.atten, now, 0.12);
+    this._vacFilter.frequency.setTargetAtTime(isEmptying ? 520 : 320, now, 0.18);
+    this._vacMotor.frequency.setTargetAtTime(isEmptying ? 230 : 164, now, 0.18);
+    if (this._vacPanner) {
+      this._vacPanner.pan.setTargetAtTime(sp.pan, now, 0.08);
+    }
+  }
 }
