@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { computeAvoidanceSteer } from './collisionUtils.js';
+import { getFloorElevation } from './floorplan.js';
 import { createTextileMaterial } from './textures.js';
 
 // Walkable interior navigation graph aligned to the 161 m² floorplan
@@ -593,6 +594,8 @@ export class ToddlerAgent {
       }
     }
 
+    const targetFloorY = getFloorElevation(this.pos.x, this.pos.z);
+    this.pos.y += (targetFloorY - this.pos.y) * Math.min(1, cDt * 14);
     this.rig.root.position.copy(this.pos);
     this.rig.root.rotation.y = this.yaw;
   }

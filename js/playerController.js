@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { pushCircleFromEnvironment } from './collisionUtils.js';
-import { EYE_HEIGHT, PLAYER_RADIUS, ROOMS } from './floorplan.js';
+import { EYE_HEIGHT, PLAYER_RADIUS, ROOMS, getFloorElevation } from './floorplan.js';
 import { getCatalogItem, collectFurnitureSeats } from './mioCatalog.js';
 
 function lerpAngle(a, b, t) {
@@ -107,7 +107,7 @@ export class PlayerController {
 
   teleport(x, z, yaw = this.yaw) {
     this.exitSeatInstant();
-    this.camera.position.set(x, EYE_HEIGHT, z);
+    this.camera.position.set(x, getFloorElevation(x, z) + EYE_HEIGHT, z);
     this.yaw = yaw;
     this.pitch = 0;
     this.bobPhase = 0;
@@ -139,7 +139,7 @@ export class PlayerController {
       this.camera.position.x = ap.x;
       this.camera.position.z = ap.z;
     }
-    this.camera.position.y = EYE_HEIGHT;
+    this.camera.position.y = getFloorElevation(this.camera.position.x, this.camera.position.z) + EYE_HEIGHT;
     this.seatState = null;
     this.resolveCollisions();
   }
@@ -423,9 +423,10 @@ export class PlayerController {
       if (st.phase === 'sit_down') {
         st.blend = Math.min(1, st.blend + clampedDt * 1.9);
         const k = st.blend * st.blend * (3 - 2 * st.blend);
+        const standY = getFloorElevation(st.fromPos.x, st.fromPos.z) + EYE_HEIGHT;
         this.camera.position.x = THREE.MathUtils.lerp(st.fromPos.x, seat.seatPos.x, k);
         this.camera.position.z = THREE.MathUtils.lerp(st.fromPos.z, seat.seatPos.z, k);
-        this.camera.position.y = THREE.MathUtils.lerp(EYE_HEIGHT, seat.eyeY, k);
+        this.camera.position.y = THREE.MathUtils.lerp(standY, seat.eyeY, k);
         this.yaw = lerpAngle(this.yaw, seat.forwardYaw, Math.min(1, clampedDt * 5.2));
         this.pitch = THREE.MathUtils.lerp(this.pitch, 0, Math.min(1, clampedDt * 4.0));
         if (st.blend >= 1) {
@@ -446,11 +447,12 @@ export class PlayerController {
       } else if (st.phase === 'stand_up') {
         st.blend = Math.min(1, st.blend + clampedDt * 2.2);
         const k = st.blend * st.blend * (3 - 2 * st.blend);
+        const standY = getFloorElevation(seat.approachPos.x, seat.approachPos.z) + EYE_HEIGHT;
         this.camera.position.x = THREE.MathUtils.lerp(seat.seatPos.x, seat.approachPos.x, k);
         this.camera.position.z = THREE.MathUtils.lerp(seat.seatPos.z, seat.approachPos.z, k);
-        this.camera.position.y = THREE.MathUtils.lerp(seat.eyeY, EYE_HEIGHT, k);
+        this.camera.position.y = THREE.MathUtils.lerp(seat.eyeY, standY, k);
         if (st.blend >= 1) {
-          this.camera.position.y = EYE_HEIGHT;
+          this.camera.position.y = standY;
           this.seatState = null;
           this.resolveCollisions();
         }
@@ -510,11 +512,13 @@ export class PlayerController {
         }
 
         this.bobPhase += clampedDt * (sprint ? 12.5 : 8.5);
-        this.camera.position.y = EYE_HEIGHT + Math.sin(this.bobPhase) * 0.012;
+        const targetY = getFloorElevation(this.camera.position.x, this.camera.position.z) + EYE_HEIGHT + Math.sin(this.bobPhase) * 0.012;
+        this.camera.position.y += (targetY - this.camera.position.y) * Math.min(1, clampedDt * 14);
       } else {
         this.bobPhase = 0;
         this.stepDistAccum = 0.55; // quick crisp first step on next move
-        this.camera.position.y += (EYE_HEIGHT - this.camera.position.y) * Math.min(1, clampedDt * 12);
+        const targetY = getFloorElevation(this.camera.position.x, this.camera.position.z) + EYE_HEIGHT;
+        this.camera.position.y += (targetY - this.camera.position.y) * Math.min(1, clampedDt * 12);
       }
 
       this.applyRotation();
@@ -543,7 +547,7 @@ export class PlayerController {
           if (p.slideDist) {
             p.group.position.set(
               p.closedPos.x + p.slideDir.x * p.slideDist * door.progress,
-              0,
+              p.closedPos.y,
               p.closedPos.z + p.slideDir.z * p.slideDist * door.progress
             );
           } else {

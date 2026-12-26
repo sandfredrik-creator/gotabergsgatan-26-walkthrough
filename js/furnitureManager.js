@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getFloorElevation } from './floorplan.js';
 import { collectFurnitureSeats, createFurnitureMesh, getCatalogItem, populateCoatRackCoats } from './mioCatalog.js';
 
 const STORAGE_KEY = 'apartment_mio_furniture_v11';
@@ -237,8 +238,8 @@ export class FurnitureManager {
         coatCount: this.coatCount,
       });
 
-      // Elevate surface-mounted table lamps cleanly onto any table/desk/sideboard/dresser beneath them
-      let baseY = 0;
+      // Elevate furniture to local room floor height (e.g. +4 cm in KÖK) and surface-mounted lamps onto tables
+      let baseY = getFloorElevation(item.x, item.z);
       if (spec.surfaceMounted) {
         for (const other of this.items) {
           if (other === item) continue;
@@ -263,7 +264,7 @@ export class FurnitureManager {
           const lx = dx * Math.cos(orad) + dz * Math.sin(orad);
           const lz = -dx * Math.sin(orad) + dz * Math.cos(orad);
           if (Math.abs(lx) <= ow / 2 + 0.04 && Math.abs(lz) <= od / 2 + 0.04) {
-            baseY = Math.max(baseY, oSpec.h);
+            baseY = Math.max(baseY, getFloorElevation(other.x, other.z) + oSpec.h);
           }
         }
       }

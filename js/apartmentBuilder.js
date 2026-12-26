@@ -5,6 +5,8 @@ import {
   CEILING_HEIGHT,
   FIXTURES,
   GRID_STEP,
+  KITCHEN_FLOOR_ELEVATION,
+  KITCHEN_THRESHOLDS,
   MODULE,
   ROOMS,
   WALLS,
@@ -53,7 +55,7 @@ export function buildApartment(scene) {
     const floorMat = mats.floors[room.floorType] || mats.floors.oak_plank;
     const floorMesh = new THREE.Mesh(floorGeo, floorMat);
     floorMesh.rotation.x = -Math.PI / 2;
-    floorMesh.position.y = room.outdoor ? -0.04 : 0;
+    floorMesh.position.y = room.floorElevation ?? (room.outdoor ? -0.04 : 0);
     floorMesh.receiveShadow = true;
     root.add(floorMesh);
 
@@ -66,6 +68,9 @@ export function buildApartment(scene) {
       root.add(ceilMesh);
     }
   }
+
+  // Raised solid-oak doorway thresholds (4 cm kitchen step) in KÖK doorways
+  buildKitchenThresholds(root, mats);
 
   // Decorative ceiling stucco moldings & rosettes in the two Living Rooms (Photos 14, 15, 16, 18)
   buildCeilingDecor(root, mats);
@@ -111,6 +116,7 @@ export function buildApartment(scene) {
 
       // Skirting board
       if (yBot < 0.05 && room.wallTheme !== 'bath_tile') {
+        const floorY = room.floorElevation || 0;
         const skirtH = room.id.startsWith('vardagsrum') ? 0.21 : 0.16;
         const skirtMat = room.id === 'wc' ? mats.floors.terrazzo : mats.trim;
         const skirt = new THREE.Mesh(
@@ -119,7 +125,7 @@ export function buildApartment(scene) {
         );
         skirt.position.set(
           x1 + ux * mid + normX * zOff,
-          skirtH / 2,
+          floorY + skirtH / 2,
           z1 + uz * mid + normZ * zOff
         );
         skirt.rotation.y = faceRotY;
@@ -387,8 +393,21 @@ export function buildApartment(scene) {
   }
 
   // --- 3. BUILT-IN FIXTURES & 60cm KITCHEN MODULES ---
+  const kokFixturesRoot = new THREE.Group();
+  kokFixturesRoot.position.y = KITCHEN_FLOOR_ELEVATION;
+  root.add(kokFixturesRoot);
   for (const fix of FIXTURES) {
-    buildFixture(root, mats, fix, boxColliders, wallColliders, interactiveCabinets, lightingRefs);
+    const isKokFix = fix.id.startsWith('kok-');
+    buildFixture(
+      isKokFix ? kokFixturesRoot : root,
+      mats,
+      fix,
+      boxColliders,
+      wallColliders,
+      interactiveCabinets,
+      lightingRefs,
+      isKokFix ? KITCHEN_FLOOR_ELEVATION : 0
+    );
   }
 
   // --- 4. CEILING LIGHTS, 3-SPOTLIGHT ROWS & 1m SCALE GRID ---
@@ -588,6 +607,90 @@ function buildCeilingDecor(root, mats) {
       root.add(centerOval);
     }
   }
+}
+
+function buildKitchenThresholds(root, mats) {
+  const oakThresholdMat = new THREE.MeshStandardMaterial({
+    color: 0xb58d5e,
+    roughness: 0.42,
+    metalness: 0.04,
+  });
+  const oakRiserMat = new THREE.MeshStandardMaterial({
+    color: 0x9b7449,
+    roughness: 0.50,
+    metalness: 0.04,
+  });
+  const shadowLineMat = new THREE.MeshStandardMaterial({
+    color: 0x4b3825,
+    roughness: 0.72,
+    metalness: 0.02,
+  });
+
+  for (const th of KITCHEN_THRESHOLDS) {
+    const span = th.maxSpan - th.minSpan;
+    const midSpan = (th.minSpan + th.maxSpan) * 0.5;
+    const group = new THREE.Group();
+    group.name = `Threshold_${th.id}`;
+
+    // Local X = along doorway span, local Z = across doorway (+Z toward lower room, -Z toward elevated KÖK)
+    if (th.axis === 'x') {
+      // Doorway runs along Z, crossing along X (+X is HALL lower side when highDir = -1)
+      group.position.set(th.pos, 0, midSpan);
+      group.rotation.y = Math.PI / 2;
+    } else {
+      // Doorway runs along X, crossing along Z (+Z is VARDAGSRUM L lower side when highDir = -1)
+      group.position.set(midSpan, 0, th.pos);
+    }
+
+    const stepH = th.stepH;      // 0.04 m elevation step
+    const capH = th.capH;        // 0.008 m proud oak threshold cap
+    const depth = th.depth;      // 0.16 m across wall opening
+
+    // Solid oak vertical riser / step body filling y = 0..0.04 across the full wall jamb depth
+    const baseBlock = new THREE.Mesh(new THREE.BoxGeometry(span, stepH, depth), oakRiserMat);
+    baseBlock.position.set(0, stepH * 0.5, 0);
+    baseBlock.castShadow = true;
+    baseBlock.receiveShadow = true;
+    group.add(baseBlock);
+
+    // Subtle dark shadow groove at the bottom of the 4 cm riser face on the lower-room (+Z) side
+    const groove = new THREE.Mesh(new THREE.BoxGeometry(span, 0.005, 0.006), shadowLineMat);
+    groove.position.set(0, 0.003, depth * 0.5 + 0.001);
+    group.add(groove);
+
+    // Beveled solid-oak threshold cap plate (tröskel) sitting slightly proud above the kitchen floor
+    const capW = span - 0.01;
+    const capD = depth - 0.024;
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(capW, capH, capD), oakThresholdMat);
+    cap.position.set(0, stepH + capH * 0.5, 0);
+    cap.castShadow = true;
+    cap.receiveShadow = true;
+    group.add(cap);
+
+    // Angled oak bevels along kitchen (-Z) and lower-room (+Z) threshold edges for realistic profile
+    for (const side of [-1, 1]) {
+      const bevel = new THREE.Mesh(new THREE.BoxGeometry(capW, capH * 0.82, 0.018), oakThresholdMat);
+      bevel.position.set(0, stepH + capH * 0.30, side * (capD * 0.5 + 0.005));
+      bevel.rotation.x = side * 0.42;
+      bevel.receiveShadow = true;
+      group.add(bevel);
+    }
+
+    // Crisp oak nosing lip on the lower-room (+Z) step drop so the 4 cm edge catches light cleanly
+    const nosing = new THREE.Mesh(new THREE.BoxGeometry(span, 0.010, 0.014), oakThresholdMat);
+    nosing.position.set(0, stepH - 0.003, depth * 0.5 + 0.003);
+    nosing.castShadow = true;
+    nosing.receiveShadow = true;
+    group.add(nosing);
+
+    root.add(group);
+  }
+
+  // Seal the West balcony doorway step (KÖK y = +0.04 down to BALKONG y = -0.04)
+  const balStep = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.088, 1.50), oakRiserMat);
+  balStep.position.set(-0.20, 0.004, -8.765);
+  balStep.receiveShadow = true;
+  root.add(balStep);
 }
 
 function buildBalcony(root, mats, wallColliders) {
@@ -826,7 +929,9 @@ function createDoorLeafMesh(mats, leafW, leafH, isFront, isGlazed, dirSign) {
 
 function buildInteractiveDoor(root, mats, x1, z1, ux, uz, angle, thick, op) {
   const clearW = op.end - op.start - 0.08;
-  const leafH = op.top - 0.04;
+  const isKitchenDoor = op.id === 'door-kok-hall' || op.id === 'door-kok-living' || op.id === 'door-balcony';
+  const doorBaseY = isKitchenDoor ? KITCHEN_FLOOR_ELEVATION + 0.008 : 0;
+  const leafH = op.top - 0.04 - doorBaseY;
   const isFront = op.id === 'door-entrance';
 
   const mid = (op.start + op.end) / 2;
@@ -846,14 +951,14 @@ function buildInteractiveDoor(root, mats, x1, z1, ux, uz, angle, thick, op) {
     const slideDist = halfW - 0.035;
 
     const pLeft = new THREE.Group();
-    const leftClosed = new THREE.Vector3(x1 + ux * sStart, 0, z1 + uz * sStart);
+    const leftClosed = new THREE.Vector3(x1 + ux * sStart, doorBaseY, z1 + uz * sStart);
     pLeft.position.copy(leftClosed);
     pLeft.rotation.y = angle;
     pLeft.add(createDoorLeafMesh(mats, halfW, leafH, isFront, false, 1));
     root.add(pLeft);
 
     const pRight = new THREE.Group();
-    const rightClosed = new THREE.Vector3(x1 + ux * sEnd, 0, z1 + uz * sEnd);
+    const rightClosed = new THREE.Vector3(x1 + ux * sEnd, doorBaseY, z1 + uz * sEnd);
     pRight.position.copy(rightClosed);
     pRight.rotation.y = angle;
     pRight.add(createDoorLeafMesh(mats, halfW, leafH, isFront, false, -1));
@@ -869,13 +974,13 @@ function buildInteractiveDoor(root, mats, x1, z1, ux, uz, angle, thick, op) {
     const sEnd = op.end - 0.04;
 
     const pLeft = new THREE.Group();
-    pLeft.position.set(x1 + ux * sStart + offX, 0, z1 + uz * sStart + offZ);
+    pLeft.position.set(x1 + ux * sStart + offX, doorBaseY, z1 + uz * sStart + offZ);
     pLeft.rotation.y = angle;
     pLeft.add(createDoorLeafMesh(mats, halfW, leafH, isFront, op.glazed, 1));
     root.add(pLeft);
 
     const pRight = new THREE.Group();
-    pRight.position.set(x1 + ux * sEnd + offX, 0, z1 + uz * sEnd + offZ);
+    pRight.position.set(x1 + ux * sEnd + offX, doorBaseY, z1 + uz * sEnd + offZ);
     pRight.rotation.y = angle;
     pRight.add(createDoorLeafMesh(mats, halfW, leafH, isFront, op.glazed, -1));
     root.add(pRight);
@@ -892,7 +997,7 @@ function buildInteractiveDoor(root, mats, x1, z1, ux, uz, angle, thick, op) {
     const dirSign = useStart ? 1 : -1;
 
     const pivot = new THREE.Group();
-    pivot.position.set(x1 + ux * sPos + offX, 0, z1 + uz * sPos + offZ);
+    pivot.position.set(x1 + ux * sPos + offX, doorBaseY, z1 + uz * sPos + offZ);
     pivot.rotation.y = angle;
     pivot.add(createDoorLeafMesh(mats, clearW, leafH, isFront, op.glazed, dirSign));
     root.add(pivot);
@@ -925,7 +1030,7 @@ function buildInteractiveDoor(root, mats, x1, z1, ux, uz, angle, thick, op) {
     if (p.slideDist) {
       p.group.position.set(
         p.closedPos.x + p.slideDir.x * p.slideDist * record.progress,
-        0,
+        p.closedPos.y,
         p.closedPos.z + p.slideDir.z * p.slideDist * record.progress
       );
     } else {
@@ -940,10 +1045,10 @@ function buildInteractiveDoor(root, mats, x1, z1, ux, uz, angle, thick, op) {
   return record;
 }
 
-function buildFixture(root, mats, fix, boxColliders, wallColliders, interactiveCabinets = [], lightingRefs = null) {
+function buildFixture(root, mats, fix, boxColliders, wallColliders, interactiveCabinets = [], lightingRefs = null, floorElevation = 0) {
   if (fix.type === 'upper_cabinets') {
     // Double-height cool-grey Shaker cabinets reaching ceiling + white tile backsplash (Photos 2, 3, 5)
-    const totalH = CEILING_HEIGHT - 0.10 - fix.y0; // 1.48 to 3.40m!
+    const totalH = CEILING_HEIGHT - 0.10 - floorElevation - fix.y0; // meets 3.40 m ceiling cleanly!
     const lowTierH = 1.16; // openable mid-height kitchen cupboards (1.48 to 2.64m)
     const topTierH = totalH - lowTierH;
 
@@ -1517,7 +1622,7 @@ function buildFixture(root, mats, fix, boxColliders, wallColliders, interactiveC
     });
 
     // Over-fridge grey Shaker cabinet reaching 3.40m ceiling
-    const overH = CEILING_HEIGHT - 0.10 - fix.h;
+    const overH = CEILING_HEIGHT - 0.10 - floorElevation - fix.h;
     const overCab = new THREE.Mesh(
       new THREE.BoxGeometry(fix.w - 0.01, overH, fix.d - 0.01),
       mats.kitchenCabinet

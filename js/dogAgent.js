@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { computeAvoidanceSteer, pushCircleFromObb } from './collisionUtils.js';
+import { getFloorElevation } from './floorplan.js';
 import { getCatalogItem } from './mioCatalog.js';
 
 // Walkable interior navigation graph aligned to the 161 m² floorplan (openings & clear room corridors)
@@ -731,6 +732,10 @@ export class DogAgent {
       }
     }
 
+    if (this.mode !== 'hop_on' && this.mode !== 'hop_off' && !(this.mode === 'sleep' && this.surfaceY > 0.05)) {
+      const targetFloorY = getFloorElevation(this.pos.x, this.pos.z);
+      this.pos.y += (targetFloorY - this.pos.y) * Math.min(1, cDt * 14);
+    }
     this.rig.root.position.copy(this.pos);
     this.rig.root.rotation.y = this.yaw;
   }

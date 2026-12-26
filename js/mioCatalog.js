@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getFloorElevation } from './floorplan.js';
 import { createTextileMaterial, getRugTextures, scaleBoxMetricUVs } from './textures.js';
 
 export const MIO_CATEGORIES = [
@@ -1544,6 +1545,13 @@ export function collectFurnitureSeats(items = []) {
           kind: 'dining_chair',
         });
       }
+    }
+  }
+  for (const s of seats) {
+    const floorY = getFloorElevation(s.seatPos.x, s.seatPos.z);
+    if (floorY !== 0) {
+      s.eyeY += floorY;
+      s.seatY += floorY;
     }
   }
   return seats;

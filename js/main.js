@@ -690,6 +690,7 @@ setToddlersCount(0);
 vacuumAgent = new DreameL50Agent(scene, apartment.interactiveDoors);
 vacuumAgent.setNightMode(currentLightingMode !== 'day');
 vacuumAgent.onChime = (x, z, kind) => soundEngine.playVacuumChime(x, z, kind);
+vacuumAgent.onThresholdStep = (x, z, kind) => soundEngine.playVacuumThreshold(x, z, kind);
 const syncVacuumButton = (state, label) => {
   if (!btnVacuum) return;
   btnVacuum.textContent = `Dreame L50: ${label}`;

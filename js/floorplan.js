@@ -19,6 +19,33 @@ export const WALL_THIN = 0.10;
 export const DOOR_HEIGHT = 2.40;
 export const WINDOW_SILL = 0.85;
 export const WINDOW_TOP = 2.85;
+export const KITCHEN_FLOOR_ELEVATION = 0.04; // KÖK floor sits 4 cm higher than adjacent rooms
+
+// Raised oak doorway thresholds bridging the 4 cm step between KÖK and adjacent rooms
+export const KITCHEN_THRESHOLDS = [
+  {
+    id: 'door-kok-hall',
+    axis: 'x',         // Threshold runs along Z; crossing is along X
+    pos: 6.28,         // Wall centerline X
+    minSpan: -7.01,    // Doorway opening Z min (p1.z - end)
+    maxSpan: -6.00,    // Doorway opening Z max (p1.z - start)
+    highDir: -1,       // -X side is elevated KÖK (y = 0.04)
+    stepH: KITCHEN_FLOOR_ELEVATION,
+    capH: 0.008,       // Slight 8 mm proud oak threshold strip above kitchen floor
+    depth: 0.16,       // Spans wall thickness (0.14 m) cleanly
+  },
+  {
+    id: 'door-kok-living',
+    axis: 'z',         // Threshold runs along X; crossing is along Z
+    pos: -5.70,        // Wall centerline Z
+    minSpan: 2.20,     // Doorway opening X min
+    maxSpan: 4.00,     // Doorway opening X max
+    highDir: -1,       // -Z side is elevated KÖK (y = 0.04)
+    stepH: KITCHEN_FLOOR_ELEVATION,
+    capH: 0.008,       // Slight 8 mm proud oak threshold strip above kitchen floor
+    depth: 0.16,       // Spans wall thickness (0.14 m) cleanly
+  },
+];
 
 // Wall segments defined by centerline p1 -> p2, thickness, and openings along distance [start, end] from p1.
 export const WALLS = [
@@ -602,6 +629,7 @@ export const ROOMS = [
     id: 'kok',
     name: 'KÖK',
     floorType: 'oak_plank',
+    floorElevation: KITCHEN_FLOOR_ELEVATION,
     wallTheme: 'cool_grey',
     labelPos: [3.10, -7.92],
     spawnPos: [3.10, -7.25],
@@ -750,6 +778,17 @@ export function getRoomAt(x, z) {
     }
   }
   return null;
+}
+
+// Floor surface elevation at world (x, z): KÖK is elevated +4 cm above adjacent indoor rooms
+export function getFloorElevation(x, z) {
+  if (x >= -0.05 && x <= 6.28 && z >= -10.10 && z <= -5.70) {
+    return KITCHEN_FLOOR_ELEVATION;
+  }
+  if (x <= BALCONY.xMax && x >= BALCONY.xMin && z >= BALCONY.zMin && z <= BALCONY.zMax) {
+    return -0.04;
+  }
+  return 0;
 }
 
 export function getRoomMeasurements(room) {

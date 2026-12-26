@@ -540,6 +540,42 @@ export class SoundEngine {
     }
   }
 
+  // Subtle ProLeap leg-lift servo whir (climb) or muted rubber-wheel thump (drop) at kitchen thresholds
+  playVacuumThreshold(wx, wz, kind = 'climb') {
+    if (!this.enabled) return;
+    const node = this.connectSpatialOutput(wx, wz, 0.14, 8.5);
+    if (!node) return;
+    const { ctx, out, now } = node;
+
+    if (kind === 'climb') {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(195, now);
+      osc.frequency.linearRampToValueAtTime(295, now + 0.24);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.32, now + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(now);
+      osc.stop(now + 0.32);
+    } else {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(118, now);
+      osc.frequency.exponentialRampToValueAtTime(48, now + 0.11);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.55, now + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(now);
+      osc.stop(now + 0.15);
+    }
+  }
+
   // Continuous, subtle spatialized Dreame L50 robot vacuum airflow hum (plus gentle auto-empty swell at dock)
   updateVacuumHum(wx, wz, isRunning, isEmptying) {
     if (!this.enabled || !this.ctx || !this.masterGain || this.ctx.state !== 'running') {

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { computeAvoidanceSteer, pushCircleFromEnvironment } from './collisionUtils.js';
-import { getRoomAt } from './floorplan.js';
+import { KITCHEN_FLOOR_ELEVATION, KITCHEN_THRESHOLDS, getFloorElevation, getRoomAt } from './floorplan.js';
 
-// Base station placed flush against North kitchen wall (z = -10.08),
+// Base station placed flush against North kitchen wall (z = -10.08) on the +4 cm elevated kitchen floor,
 // directly to the left (-X) of the dishwasher (kok-dm at x = 1.41..2.01),
 // cleanly clear of the West balcony door swing arc (x <= 0.75).
 export const VACUUM_BASE = {
@@ -24,18 +24,20 @@ export const VACUUM_BASE_COLLIDER = {
 
 const ROBOT_RADIUS = 0.175; // 350 mm Dreame L50 Ultra diameter
 
-// Apartment-wide floor navigation graph (respects live door states for room-to-room sweeps & return-to-dock)
+// Apartment-wide floor navigation graph (respects live door states & aligns squarely with kitchen thresholds)
 const WAYPOINTS = {
   dockApproach: { x: VACUUM_BASE.x, z: VACUUM_BASE.approachZ, room: 'kok' },
   kokNW:        { x: 1.45, z: -8.65, room: 'kok' },
   kokCenter:    { x: 3.45, z: -8.35, room: 'kok' },
   kokEast:      { x: 4.85, z: -8.45, room: 'kok' },
   kokSouth:     { x: 3.65, z: -6.55, room: 'kok' },
+  kokEastDoor:  { x: 5.72, z: -6.50, room: 'kok' },
   doorKokHall:  { x: 6.28, z: -6.50, doorId: 'door-kok-hall' },
   hall:         { x: 8.15, z: -8.25, room: 'hall' },
-  hallSouth:    { x: 7.05, z: -6.55, room: 'hall' },
+  hallSouth:    { x: 7.02, z: -6.50, room: 'hall' },
   entre:        { x: 7.02, z: -10.35, room: 'entre' },
-  kokPocket:    { x: 3.10, z: -5.75, doorId: 'door-kok-living' },
+  kokSouthDoor: { x: 3.10, z: -6.28, room: 'kok' },
+  kokPocket:    { x: 3.10, z: -5.70, doorId: 'door-kok-living' },
   livLNorth:    { x: 3.10, z: -5.05, room: 'vardagsrum-l' },
   livLNW:       { x: 1.25, z: -4.95, room: 'vardagsrum-l' },
   livLNE:       { x: 5.20, z: -4.95, room: 'vardagsrum-l' },
@@ -61,8 +63,11 @@ const EDGES = [
   ['kokCenter', 'kokEast'],
   ['kokCenter', 'kokSouth'],
   ['kokEast', 'kokSouth'],
-  ['kokSouth', 'doorKokHall'],
-  ['kokSouth', 'kokPocket'],
+  ['kokSouth', 'kokEastDoor'],
+  ['kokEast', 'kokEastDoor'],
+  ['kokEastDoor', 'doorKokHall'],
+  ['kokSouth', 'kokSouthDoor'],
+  ['kokSouthDoor', 'kokPocket'],
   ['doorKokHall', 'hallSouth'],
   ['hallSouth', 'hall'],
   ['hall', 'entre'],
@@ -356,19 +361,25 @@ function buildBaseStationMesh() {
     group.add(rib);
   }
 
-  // Position flush against North kitchen wall to the left of the dishwasher, facing South (+Z)
-  group.position.set(VACUUM_BASE.x, 0, VACUUM_BASE.z);
+  // Position flush against North kitchen wall on the +4 cm elevated kitchen floor, left of dishwasher
+  group.position.set(VACUUM_BASE.x, KITCHEN_FLOOR_ELEVATION, VACUUM_BASE.z);
 
   return { group, ledMat };
 }
 
-// Build high-detail white Dreame L50 Ultra Robot Vacuum
+// Build high-detail white Dreame L50 Ultra Robot Vacuum (with VersaLift LiDAR + ProLeap climbing legs)
 function buildRobotMesh() {
   const root = new THREE.Group();
   root.name = 'DreameL50Robot';
 
+  // Pitch pivot positioned at wheel-axle height (y = 0.032) so threshold climb/drop tilts naturally
+  const chassisTiltGroup = new THREE.Group();
+  chassisTiltGroup.position.y = 0.032;
+  root.add(chassisTiltGroup);
+
   const bodyGroup = new THREE.Group();
-  root.add(bodyGroup);
+  bodyGroup.position.y = -0.032;
+  chassisTiltGroup.add(bodyGroup);
 
   const whiteShellMat = new THREE.MeshStandardMaterial({
     color: 0xf6f5f0,
@@ -542,13 +553,42 @@ function buildRobotMesh() {
     mopPads.push(pad);
   }
 
+  // Twin Dreame ProLeap™ retractable robotic climbing legs (deploy downward/forward on 4 cm kitchen thresholds)
+  const proLeapLegs = [];
+  for (const side of [-1, 1]) {
+    const legPivot = new THREE.Group();
+    legPivot.position.set(side * 0.138, 0.032, 0.056);
+
+    const hingeCap = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.014, 12), goldAccentMat);
+    hingeCap.rotation.z = Math.PI / 2;
+    legPivot.add(hingeCap);
+
+    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.050, 0.016), whiteBumperMat);
+    strut.position.set(0, -0.022, 0.010);
+    strut.rotation.x = -0.35;
+    strut.castShadow = true;
+    legPivot.add(strut);
+
+    const footPad = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.012, 0.034), darkBaseMat);
+    footPad.position.set(0, -0.044, 0.022);
+    legPivot.add(footPad);
+
+    // Default folded neatly inside the wheel arch (invisible when driving on flat floors)
+    legPivot.scale.setScalar(0.001);
+    bodyGroup.add(legPivot);
+    proLeapLegs.push(legPivot);
+  }
+
   return {
     root,
+    chassisTiltGroup,
     bodyGroup,
+    shadowMesh,
     turretGroup,
     lidarRotor,
     sideBrush,
     mopPads,
+    proLeapLegs,
     statusRingMat,
     headlightMat,
     headLightSpot,
@@ -568,9 +608,10 @@ export class DreameL50Agent {
     this.robotRig = buildRobotMesh();
     this.scene.add(this.robotRig.root);
 
-    // Start actively running right out in front of the kitchen base station!
-    this.pos = new THREE.Vector3(VACUUM_BASE.x, 0, VACUUM_BASE.approachZ);
+    // Start actively running right out in front of the kitchen base station on the +4 cm elevated floor!
+    this.pos = new THREE.Vector3(VACUUM_BASE.x, KITCHEN_FLOOR_ELEVATION, VACUUM_BASE.approachZ);
     this.yaw = 0.55; // Facing diagonally into KÖK
+    this.pitch = 0; // Chassis pitch (negative = nose up climbing, positive = nose down dropping)
     this.speed = 0;
 
     // Lifecycle state: 'cleaning' | 'returning' | 'dock_align' | 'docking' | 'emptying' | 'charging' | 'undocking'
@@ -580,9 +621,17 @@ export class DreameL50Agent {
     this.chargeDuration = 11 + Math.random() * 5;
     this.turretLift = 1.0; // 1 = raised, 0 = retracted flush
 
+    // ProLeap™ 4 cm kitchen doorway threshold climb/drop state
+    this.proLeapExtend = 0;         // 0 = retracted, 1 = deployed for 4 cm step climb
+    this.thresholdMode = null;      // null | 'climb' | 'drop'
+    this.thresholdSpeedScale = 1.0; // Slows gently while climbing/dropping over a threshold
+    this._thresholdSoundCooldown = 0;
+    this._lastDropLanded = false;
+    this._lastDisplayedLabel = 'Cleaning';
+
     // Cleaning lane & navigation state
     this.zoneIndex = 0;
-    this.zoneTimer = 18 + Math.random() * 12;
+    this.zoneTimer = 11 + Math.random() * 8; // Venture across kitchen thresholds into adjacent rooms promptly
     this.path = [];
     this.laneHeading = 0.25;
     this.laneTurnPause = 0;
@@ -596,6 +645,7 @@ export class DreameL50Agent {
     // Callbacks wired by main.js / SoundEngine
     this.onStateChange = null;
     this.onChime = null;
+    this.onThresholdStep = null;
 
     this._syncTransform();
   }
@@ -609,6 +659,8 @@ export class DreameL50Agent {
   }
 
   getStatusLabel() {
+    if (this.thresholdMode === 'climb') return 'Climbing Step';
+    if (this.thresholdMode === 'drop') return 'Crossing Step';
     switch (this.state) {
       case 'cleaning':   return 'Cleaning';
       case 'returning':  return 'Returning';
@@ -783,9 +835,10 @@ export class DreameL50Agent {
     const turnRate = 2.4;
     this.yaw = normalizeAngle(this.yaw + Math.max(-turnRate * dt, Math.min(turnRate * dt, yawDiff)));
 
-    // Real differential-drive robot pivots before driving fast when turning sharply
+    // Real differential-drive robot pivots before driving fast when turning sharply,
+    // and slows gently while ProLeap-climbing or descending a 4 cm kitchen doorway threshold
     const alignFactor = Math.max(0.18, Math.cos(yawDiff));
-    const v = moveSpeed * alignFactor;
+    const v = moveSpeed * alignFactor * this.thresholdSpeedScale;
     this.speed = v;
 
     const nextX = this.pos.x + Math.sin(this.yaw) * v * dt;
@@ -817,6 +870,9 @@ export class DreameL50Agent {
     if (!this.enabled) return;
     this.simTime += dt;
     this.stateTimer += dt;
+    if (this._thresholdSoundCooldown > 0) {
+      this._thresholdSoundCooldown = Math.max(0, this._thresholdSoundCooldown - dt);
+    }
 
     // Filter out base station collider only while actually rolling onto/off the ramp
     const activeAvoidCtx = avoidCtx
@@ -845,7 +901,17 @@ export class DreameL50Agent {
       this._updateUndocking(dt);
     }
 
-    // Animate VersaLift LiDAR turret, side brush, mop pads, headlight & status LEDs
+    // Solve floor elevation + ProLeap™ 4 cm kitchen doorway threshold climb / drop kinematics
+    this._updateThresholdTraversal(dt);
+
+    // Notify HUD if threshold crossing temporarily updated the status label
+    const currentLabel = this.getStatusLabel();
+    if (currentLabel !== this._lastDisplayedLabel) {
+      this._lastDisplayedLabel = currentLabel;
+      if (this.onStateChange) this.onStateChange(this.state, currentLabel);
+    }
+
+    // Animate VersaLift LiDAR turret, ProLeap legs, side brush, mop pads, headlight & status LEDs
     this._animateRig(dt);
     this._syncTransform();
   }
@@ -993,14 +1059,16 @@ export class DreameL50Agent {
     this.pos.x += (VACUUM_BASE.x - this.pos.x) * Math.min(1, dt * 6);
     this.pos.z -= 0.20 * dt;
 
-    // Gentle ramp climb y: 0 -> 0.014 m as it rolls onto the ramp and into the washboard bay
+    // Gentle ramp climb y: +0.040 -> +0.054 m above the elevated kitchen floor
     const rampStartZ = VACUUM_BASE.z + VACUUM_BASE.depth + 0.24;
     const rampT = Math.max(0, Math.min(1, (rampStartZ - this.pos.z) / (rampStartZ - VACUUM_BASE.dockZ)));
-    this.pos.y = rampT * 0.014;
+    this.pos.y = KITCHEN_FLOOR_ELEVATION + rampT * 0.014;
+    this.pitch = rampT > 0.05 && rampT < 0.92 ? 0.055 : 0;
 
     if (this.pos.z <= VACUUM_BASE.dockZ) {
       this.pos.z = VACUUM_BASE.dockZ;
-      this.pos.y = 0.014;
+      this.pos.y = KITCHEN_FLOOR_ELEVATION + 0.014;
+      this.pitch = 0;
       this.speed = 0;
       this._setState('emptying');
       if (this.onChime) this.onChime(this.pos.x, this.pos.z, 'dock');
@@ -1009,8 +1077,9 @@ export class DreameL50Agent {
 
   _updateEmptying(dt) {
     this.speed = 0;
-    this.pos.set(VACUUM_BASE.x, 0.014, VACUUM_BASE.dockZ);
+    this.pos.set(VACUUM_BASE.x, KITCHEN_FLOOR_ELEVATION + 0.014, VACUUM_BASE.dockZ);
     this.yaw = 0;
+    this.pitch = 0;
     // Brief authentic auto-empty dust & mop-wash cycle (4.5 s)
     if (this.stateTimer >= 4.5) {
       this.chargeDuration = 11 + Math.random() * 5;
@@ -1020,8 +1089,9 @@ export class DreameL50Agent {
 
   _updateCharging(dt) {
     this.speed = 0;
-    this.pos.set(VACUUM_BASE.x, 0.014, VACUUM_BASE.dockZ);
+    this.pos.set(VACUUM_BASE.x, KITCHEN_FLOOR_ELEVATION + 0.014, VACUUM_BASE.dockZ);
     this.yaw = 0;
+    this.pitch = 0;
     if (this.stateTimer >= this.chargeDuration) {
       this._setState('undocking');
       if (this.onChime) this.onChime(this.pos.x, this.pos.z, 'start');
@@ -1029,32 +1099,136 @@ export class DreameL50Agent {
   }
 
   _updateUndocking(dt) {
-    // Roll smoothly forward (+Z) off the docking ramp back onto the kitchen oak floor
+    // Roll smoothly forward (+Z) off the docking ramp back onto the elevated kitchen oak floor
     this.speed = 0.20;
     this.yaw = 0;
     this.pos.z += 0.20 * dt;
 
     const rampStartZ = VACUUM_BASE.z + VACUUM_BASE.depth + 0.24;
     const rampT = Math.max(0, Math.min(1, (rampStartZ - this.pos.z) / (rampStartZ - VACUUM_BASE.dockZ)));
-    this.pos.y = rampT * 0.014;
+    this.pos.y = KITCHEN_FLOOR_ELEVATION + rampT * 0.014;
+    this.pitch = rampT > 0.05 && rampT < 0.92 ? 0.055 : 0;
 
     if (this.pos.z >= VACUUM_BASE.approachZ) {
       this.pos.z = VACUUM_BASE.approachZ;
-      this.pos.y = 0;
+      this.pos.y = KITCHEN_FLOOR_ELEVATION;
+      this.pitch = 0;
       this.cleanDuration = 48 + Math.random() * 22;
-      this.zoneTimer = 14 + Math.random() * 12;
+      this.zoneTimer = 11 + Math.random() * 8;
       const nextZone = this._pickNextCleaningZone();
       this.path = this._computePathTo(nextZone.wp);
       this._setState('cleaning');
     }
   }
 
+  // Smooth kinematics for climbing UP (with ProLeap™ retractable legs) or dropping DOWN the 4 cm kitchen thresholds
+  _updateThresholdTraversal(dt) {
+    if (this.state === 'docking' || this.state === 'emptying' || this.state === 'charging' || this.state === 'undocking') {
+      this.thresholdMode = null;
+      this.thresholdSpeedScale = 1.0;
+      this.proLeapExtend += (0 - this.proLeapExtend) * Math.min(1, dt * 8);
+      return;
+    }
+
+    const baseFloorY = getFloorElevation(this.pos.x, this.pos.z);
+    let targetY = baseFloorY;
+    let targetPitch = 0;
+    let targetProLeap = 0;
+    let nextMode = null;
+    let nextSpeedScale = 1.0;
+
+    const smoothstep = (e0, e1, x) => {
+      const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+      return t * t * (3 - 2 * t);
+    };
+
+    for (const th of KITCHEN_THRESHOLDS) {
+      const coord = th.axis === 'x' ? this.pos.x : this.pos.z;
+      const spanCoord = th.axis === 'x' ? this.pos.z : this.pos.x;
+      if (spanCoord < th.minSpan - 0.14 || spanCoord > th.maxSpan + 0.14) continue;
+
+      // Signed distance toward elevated KÖK side: s > 0 in KÖK (y = 0.04), s < 0 in HALL / VARDAGSRUM L (y = 0.00)
+      const s = (coord - th.pos) * th.highDir;
+      if (s < -0.28 || s > 0.24) continue;
+
+      const fwdAxis = th.axis === 'x' ? Math.sin(this.yaw) : Math.cos(this.yaw);
+      const headingIntoHigh = fwdAxis * th.highDir; // > 0 = climbing into KÖK, < 0 = dropping out of KÖK
+      const capTopY = th.stepH + th.capH;           // 0.048 m proud oak threshold cap
+
+      if (headingIntoHigh >= 0.05) {
+        // CLIMBING UP (y = 0.00 -> 0.048 oak cap -> 0.040 KÖK floor) using ProLeap™ legs!
+        nextMode = 'climb';
+        nextSpeedScale = 0.44;
+
+        // Deploy ProLeap legs as front reaches the 4 cm riser (s = -0.26..-0.02), retract as rear clears (+0.14)
+        const legUp = smoothstep(-0.26, -0.14, s);
+        const legDown = 1 - smoothstep(0.02, 0.16, s);
+        targetProLeap = legUp * legDown;
+
+        // Chassis elevation climbs smoothly up the 4 cm step, crests the 8 mm oak cap, and settles at 0.040 m
+        if (s < 0.04) {
+          targetY = smoothstep(-0.20, 0.04, s) * capTopY;
+        } else {
+          targetY = capTopY - smoothstep(0.04, 0.18, s) * th.capH;
+        }
+
+        // Pitch nose UP (negative rotation.x) while mounting the 4 cm riser, leveling as rear wheels follow up
+        const noseUp = smoothstep(-0.24, -0.10, s) * (1 - smoothstep(-0.02, 0.12, s));
+        targetPitch = -0.27 * noseUp;
+
+        if (this.thresholdMode !== 'climb' && s > -0.24 && s < -0.04 && this._thresholdSoundCooldown <= 0) {
+          this._thresholdSoundCooldown = 1.6;
+          if (this.onThresholdStep) this.onThresholdStep(this.pos.x, this.pos.z, 'climb');
+        }
+        this._lastDropLanded = false;
+      } else {
+        // DROPPING DOWN (y = 0.040 KÖK -> 0.048 oak cap -> controlled 4 cm drop to 0.00 lower parquet)
+        nextMode = 'drop';
+        nextSpeedScale = 0.52;
+        targetProLeap = 0;
+
+        if (s > 0.06) {
+          // Mounting the 8 mm proud oak threshold strip from KÖK side
+          const bump = smoothstep(0.20, 0.07, s);
+          targetY = th.stepH + bump * th.capH;
+          targetPitch = -0.05 * bump;
+          this._lastDropLanded = false;
+        } else if (s > -0.11) {
+          // Front rolls over the 4 cm step lip and drops smoothly down onto the lower room floor
+          const dropT = smoothstep(0.06, -0.10, s);
+          targetY = capTopY * (1 - dropT);
+          targetPitch = 0.25 * Math.sin(dropT * Math.PI);
+          if (dropT > 0.85 && !this._lastDropLanded && this._thresholdSoundCooldown <= 0) {
+            this._lastDropLanded = true;
+            this._thresholdSoundCooldown = 1.4;
+            if (this.onThresholdStep) this.onThresholdStep(this.pos.x, this.pos.z, 'drop');
+          }
+        } else {
+          // Brief damped suspension settle after dropping 4 cm onto the lower floor
+          const settle = 1 - smoothstep(-0.11, -0.24, s);
+          targetY = 0;
+          targetPitch = 0.04 * settle;
+        }
+      }
+      break;
+    }
+
+    this.thresholdMode = nextMode;
+    this.thresholdSpeedScale = nextSpeedScale;
+    this.pos.y += (targetY - this.pos.y) * Math.min(1, dt * 16);
+    this.pitch += (targetPitch - this.pitch) * Math.min(1, dt * 12);
+    this.proLeapExtend += (targetProLeap - this.proLeapExtend) * Math.min(1, dt * 10);
+  }
+
   _animateRig(dt) {
     const {
+      chassisTiltGroup,
+      shadowMesh,
       turretGroup,
       lidarRotor,
       sideBrush,
       mopPads,
+      proLeapLegs,
       statusRingMat,
       headlightMat,
       headLightSpot,
@@ -1064,6 +1238,24 @@ export class DreameL50Agent {
     const wantLift = (this.state === 'cleaning' || this.state === 'returning' || this.state === 'dock_align') ? 1.0 : 0.0;
     this.turretLift += (wantLift - this.turretLift) * Math.min(1, dt * 4.5);
     turretGroup.position.y = 0.070 + this.turretLift * 0.019;
+
+    // Animate ProLeap™ retractable climbing legs cleanly out of wheel arches when mounting a 4 cm threshold
+    const ext = Math.max(0, Math.min(1, this.proLeapExtend));
+    for (const leg of proLeapLegs) {
+      if (ext < 0.03) {
+        leg.visible = false;
+      } else {
+        leg.visible = true;
+        leg.scale.setScalar(0.35 + ext * 0.65);
+        // Swing downward from tucked (-0.95 rad) to bracing downward/forward (+0.18 rad)
+        leg.rotation.x = -0.95 + ext * 1.13;
+      }
+    }
+
+    // Apply chassis pitch around wheel axle & keep contact shadow grounded near local floor
+    chassisTiltGroup.rotation.x = this.pitch;
+    const localFloor = getFloorElevation(this.pos.x, this.pos.z);
+    shadowMesh.position.y = Math.min(0.002, localFloor - this.pos.y + 0.002);
 
     // Spin LiDAR rotor, side brush & dual mop pads while actively cleaning
     const isCleaning = this.state === 'cleaning';

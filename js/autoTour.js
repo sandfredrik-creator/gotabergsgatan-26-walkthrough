@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { EYE_HEIGHT, getRoomAt } from './floorplan.js';
+import { EYE_HEIGHT, getFloorElevation, getRoomAt } from './floorplan.js';
 import { collectFurnitureSeats } from './mioCatalog.js';
 
 // Guided apartment tour loop aligned to 161 m² floorplan & open doorways
@@ -273,7 +273,7 @@ export class AutoTour {
     this.pendingSeat = null;
     this.pendingInspect = null;
     this.phase = 'move';
-    this.camera.position.y = EYE_HEIGHT;
+    this.camera.position.y = getFloorElevation(this.camera.position.x, this.camera.position.z) + EYE_HEIGHT;
     if (this.onStateChange) this.onStateChange(false);
   }
 
@@ -295,6 +295,7 @@ export class AutoTour {
     if (!this.active) return;
     const cDt = Math.min(dt, 0.05);
     const target = TOUR_STEPS[this.stepIndex];
+    const targetEyeY = () => getFloorElevation(this.camera.position.x, this.camera.position.z) + EYE_HEIGHT;
 
     if (this.phase === 'look' && target.stop) {
       this.lookElapsed += cDt;
@@ -307,7 +308,7 @@ export class AutoTour {
 
       this.controller.yaw = lerpAngle(this.controller.yaw, desiredYaw, Math.min(1, cDt * 2.6));
       this.controller.pitch = THREE.MathUtils.lerp(this.controller.pitch, desiredPitch, Math.min(1, cDt * 2.4));
-      this.camera.position.y += (EYE_HEIGHT - this.camera.position.y) * Math.min(1, cDt * 8);
+      this.camera.position.y += (targetEyeY() - this.camera.position.y) * Math.min(1, cDt * 8);
       this.controller.applyRotation();
 
       if (this.lookElapsed >= dur) {
@@ -356,7 +357,7 @@ export class AutoTour {
         if (this.onStep) this.onStep(this.camera.position.x, this.camera.position.z);
       }
       this.bobPhase += cDt * 4.8;
-      this.camera.position.y = EYE_HEIGHT + Math.sin(this.bobPhase) * 0.004;
+      this.camera.position.y += (targetEyeY() + Math.sin(this.bobPhase) * 0.004 - this.camera.position.y) * Math.min(1, cDt * 12);
       const moveYaw = Math.atan2(-dx, -dz);
       const desiredYaw = dist < 0.75 ? lerpAngle(moveYaw, this.pendingInspect.lookYaw, 1 - dist / 0.75) : moveYaw;
       this.controller.yaw = lerpAngle(this.controller.yaw, desiredYaw, Math.min(1, cDt * 3.8));
@@ -369,7 +370,7 @@ export class AutoTour {
       this.seatTimer += cDt;
       this.controller.yaw = lerpAngle(this.controller.yaw, this.pendingInspect.lookYaw, Math.min(1, cDt * 4.5));
       this.controller.pitch = THREE.MathUtils.lerp(this.controller.pitch, this.pendingInspect.lookPitch, Math.min(1, cDt * 3.5));
-      this.camera.position.y += (EYE_HEIGHT - this.camera.position.y) * Math.min(1, cDt * 8);
+      this.camera.position.y += (targetEyeY() - this.camera.position.y) * Math.min(1, cDt * 8);
       this.controller.applyRotation();
       if (this.pendingInspect.obj.progress >= 0.88 || this.seatTimer >= 1.1) {
         this.lookElapsed = 0;
@@ -437,7 +438,7 @@ export class AutoTour {
         if (this.onStep) this.onStep(this.camera.position.x, this.camera.position.z);
       }
       this.bobPhase += cDt * 4.8;
-      this.camera.position.y = EYE_HEIGHT + Math.sin(this.bobPhase) * 0.004;
+      this.camera.position.y += (targetEyeY() + Math.sin(this.bobPhase) * 0.004 - this.camera.position.y) * Math.min(1, cDt * 12);
       const moveYaw = Math.atan2(-dx, -dz);
       const desiredYaw =
         dist < 0.75
@@ -453,9 +454,10 @@ export class AutoTour {
       this.sitBlend = Math.min(1, this.sitBlend + cDt * 1.45);
       const k = this.sitBlend * this.sitBlend * (3 - 2 * this.sitBlend);
       const from = this.seatFromPos || this.pendingSeat.approachPos;
+      const standY = getFloorElevation(from.x, from.z) + EYE_HEIGHT;
       this.camera.position.x = THREE.MathUtils.lerp(from.x, this.pendingSeat.seatPos.x, k);
       this.camera.position.z = THREE.MathUtils.lerp(from.z, this.pendingSeat.seatPos.z, k);
-      this.camera.position.y = THREE.MathUtils.lerp(EYE_HEIGHT, this.pendingSeat.eyeY, k);
+      this.camera.position.y = THREE.MathUtils.lerp(standY, this.pendingSeat.eyeY, k);
       this.controller.yaw = lerpAngle(this.controller.yaw, this.pendingSeat.forwardYaw, Math.min(1, cDt * 4.2));
       this.controller.pitch = THREE.MathUtils.lerp(this.controller.pitch, 0.02, Math.min(1, cDt * 3.0));
       this.controller.applyRotation();
@@ -491,9 +493,10 @@ export class AutoTour {
     if (this.phase === 'stand_up' && this.pendingSeat) {
       this.sitBlend = Math.min(1, this.sitBlend + cDt * 1.6);
       const k = this.sitBlend * this.sitBlend * (3 - 2 * this.sitBlend);
+      const standY = getFloorElevation(this.pendingSeat.approachPos.x, this.pendingSeat.approachPos.z) + EYE_HEIGHT;
       this.camera.position.x = THREE.MathUtils.lerp(this.pendingSeat.seatPos.x, this.pendingSeat.approachPos.x, k);
       this.camera.position.z = THREE.MathUtils.lerp(this.pendingSeat.seatPos.z, this.pendingSeat.approachPos.z, k);
-      this.camera.position.y = THREE.MathUtils.lerp(this.pendingSeat.eyeY, EYE_HEIGHT, k);
+      this.camera.position.y = THREE.MathUtils.lerp(this.pendingSeat.eyeY, standY, k);
       this.controller.pitch = THREE.MathUtils.lerp(this.controller.pitch, 0, Math.min(1, cDt * 3.2));
       this.controller.applyRotation();
       if (this.sitBlend >= 1) {
@@ -526,7 +529,7 @@ export class AutoTour {
         if (this.onStep) this.onStep(this.camera.position.x, this.camera.position.z);
       }
       this.bobPhase += cDt * 5.0;
-      this.camera.position.y = EYE_HEIGHT + Math.sin(this.bobPhase) * 0.004;
+      this.camera.position.y += (targetEyeY() + Math.sin(this.bobPhase) * 0.004 - this.camera.position.y) * Math.min(1, cDt * 12);
       const moveYaw = Math.atan2(-dx, -dz);
       this.controller.yaw = lerpAngle(this.controller.yaw, moveYaw, Math.min(1, cDt * 3.6));
       this.controller.pitch = THREE.MathUtils.lerp(this.controller.pitch, 0, Math.min(1, cDt * 3.0));
@@ -584,7 +587,7 @@ export class AutoTour {
       if (this.onStep) this.onStep(this.camera.position.x, this.camera.position.z);
     }
     this.bobPhase += cDt * 5.2;
-    this.camera.position.y = EYE_HEIGHT + Math.sin(this.bobPhase) * 0.005;
+    this.camera.position.y += (targetEyeY() + Math.sin(this.bobPhase) * 0.005 - this.camera.position.y) * Math.min(1, cDt * 12);
 
     // Look smoothly along walking direction (or blend toward stop baseYaw near stop)
     const moveYaw = Math.atan2(-dx, -dz);
