@@ -361,15 +361,9 @@ export class Minimap {
 
       for (const op of openings) {
         if (op.type !== 'door' || op.noLeaf) continue;
-        const fallbackProg =
-          typeof op.initialOpen === 'number'
-            ? op.initialOpen
-            : op.initialOpen
-              ? (op.pocketDoor ? 1 : 2)
-              : 0;
         const prog = doorProgressMap.has(op.id)
           ? doorProgressMap.get(op.id)
-          : fallbackProg;
+          : (op.initialOpen ? 1 : 0);
         if (op.pocketDoor) {
           const halfW = (op.end - op.start - 0.08) / 2;
           const slide = Math.max(0, Math.min(1, prog)) * (halfW - 0.04);

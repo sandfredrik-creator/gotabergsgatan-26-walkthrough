@@ -1007,12 +1007,7 @@ function buildInteractiveDoor(root, mats, x1, z1, ux, uz, angle, thick, op) {
     pivots.push({ group: pivot, baseAngle: angle, open90Delta: a90, open170Delta: a170, leafW: clearW, dirSign });
   }
 
-  const initialState =
-    typeof op.initialOpen === 'number'
-      ? Math.max(0, Math.min(isPocket ? 1 : 2, op.initialOpen))
-      : op.initialOpen
-        ? (isPocket ? 1 : 2)
-        : 0;
+  const initialState = op.initialOpen ? 1 : 0;
   const record = {
     id: op.id,
     label: op.label || 'Door',
