@@ -1325,7 +1325,7 @@ export class Planner2D {
         }
         if (op.type === 'window') {
           drawSeg(op.start, op.end, '#60a5fa', Math.max(2, solidW * 0.45));
-        } else if (op.type === 'door') {
+        } else if (op.type === 'door' && !op.noLeaf) {
           if (op.pocketDoor) {
             // Sliding pocket doors shown retracted inside wall pockets
             drawSeg(op.start - 0.55, op.start + 0.08, '#94a3b8', Math.max(1.5, solidW * 0.32));

@@ -360,7 +360,7 @@ export class Minimap {
       };
 
       for (const op of openings) {
-        if (op.type !== 'door') continue;
+        if (op.type !== 'door' || op.noLeaf) continue;
         const prog = doorProgressMap.has(op.id)
           ? doorProgressMap.get(op.id)
           : (op.initialOpen ? 1 : 0);

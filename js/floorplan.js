@@ -284,14 +284,12 @@ export const WALLS = [
       {
         type: 'door',
         id: 'door-kok-hall',
-        label: 'Kitchen-Hall Door',
+        label: 'Kitchen-Hall Doorway',
         start: 0.23,
         end: 1.24,
         sill: 0,
         top: DOOR_HEIGHT,
-        hinge: 'end',
-        swingDir: 1, // swings left (-X) into KÖK
-        initialOpen: true,
+        noLeaf: true, // Open cased doorway (door leaf removed)
       },
     ],
   },

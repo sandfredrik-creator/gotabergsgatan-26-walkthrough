@@ -354,7 +354,7 @@ export function buildApartment(scene) {
         addWallBox(op.start, op.end, op.top, CEILING_HEIGHT);
         buildDoorFrame(root, mats, x1, z1, ux, uz, angle, thick, op);
 
-        if (op.type === 'door') {
+        if (op.type === 'door' && !op.noLeaf) {
           const doorRecord = buildInteractiveDoor(root, mats, x1, z1, ux, uz, angle, thick, op);
           interactiveDoors.push(doorRecord);
         }
