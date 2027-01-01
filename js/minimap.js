@@ -304,6 +304,20 @@ export class Minimap {
     }
     ctx.drawImage(this.bgFloorCanvas, 0, 0);
 
+    // 2a. Subtle sky-blue cleaned floor coverage tint from Dreame L50 Ultra
+    if (vacuumMarker && vacuumMarker.cleanedCoords && vacuumMarker.cleanedCoords.length > 0) {
+      const cellPx = Math.max(2.0, (vacuumMarker.cellSize || 0.28) * this.scale * 1.08);
+      const halfPx = cellPx * 0.5;
+      ctx.fillStyle = 'rgba(14, 165, 233, 0.16)';
+      ctx.beginPath();
+      const coords = vacuumMarker.cleanedCoords;
+      for (let i = 0; i < coords.length; i++) {
+        const [cx, cy] = this.toCanvas(coords[i][0], coords[i][1]);
+        ctx.rect(cx - halfPx, cy - halfPx, cellPx, cellPx);
+      }
+      ctx.fill();
+    }
+
     // 2b. Placed Mio furniture footprints
     for (const item of placedItems) {
       const spec = getCatalogItem(item.catalogId);

@@ -24,93 +24,32 @@ export const VACUUM_BASE_COLLIDER = {
 
 const ROBOT_RADIUS = 0.175; // 350 mm Dreame L50 Ultra diameter
 
-// Apartment-wide floor navigation graph (respects live door states & aligns squarely with kitchen thresholds)
-const WAYPOINTS = {
-  dockApproach: { x: VACUUM_BASE.x, z: VACUUM_BASE.approachZ, room: 'kok' },
-  kokNW:        { x: 1.45, z: -8.65, room: 'kok' },
-  kokCenter:    { x: 3.45, z: -8.35, room: 'kok' },
-  kokEast:      { x: 4.85, z: -8.45, room: 'kok' },
-  kokSouth:     { x: 3.65, z: -6.55, room: 'kok' },
-  kokEastDoor:  { x: 5.72, z: -6.50, room: 'kok' },
-  doorKokHall:  { x: 6.28, z: -6.50, doorId: 'door-kok-hall' },
-  hall:         { x: 8.15, z: -8.25, room: 'hall' },
-  hallSouth:    { x: 7.02, z: -6.50, room: 'hall' },
-  entre:        { x: 7.02, z: -10.35, room: 'entre' },
-  kokSouthDoor: { x: 3.10, z: -6.28, room: 'kok' },
-  kokPocket:    { x: 3.10, z: -5.70, doorId: 'door-kok-living' },
-  livLNorth:    { x: 3.10, z: -5.05, room: 'vardagsrum-l' },
-  livLNW:       { x: 1.25, z: -4.95, room: 'vardagsrum-l' },
-  livLNE:       { x: 5.20, z: -4.95, room: 'vardagsrum-l' },
-  livLCenter:   { x: 5.65, z: -3.05, room: 'vardagsrum-l' },
-  livLWest:     { x: 1.25, z: -2.05, room: 'vardagsrum-l' },
-  doorLivDbl:   { x: 7.68, z: -3.00, doorId: 'door-living-double' },
-  doorHallLivR: { x: 7.68, z: -6.50, doorId: 'door-hall-living' },
-  livRNW:       { x: 8.55, z: -5.25, room: 'vardagsrum-r' },
-  livRCenter:   { x: 8.65, z: -3.15, room: 'vardagsrum-r' },
-  livRNorth:    { x: 11.20, z: -5.70, room: 'vardagsrum-r' },
-  livRNE:       { x: 12.00, z: -4.35, room: 'vardagsrum-r' },
-  livRSouth:    { x: 8.65, z: -1.30, room: 'vardagsrum-r' },
-  livRSE:       { x: 12.00, z: -1.30, room: 'vardagsrum-r' },
-  doorPassage:  { x: 12.93, z: -1.40, doorId: 'door-passage' },
-  passageWest:  { x: 14.22, z: -1.40, room: 'passage' },
-  doorSov1:     { x: 14.22, z: -2.23, doorId: 'door-sovrum-1' },
-  sov1Center:   { x: 14.30, z: -3.35, room: 'sovrum-1' },
-};
+// Apartment-wide dynamic floor coverage grid (covers all 10 indoor rooms dynamically around live furniture & doors)
+const GRID_CELL = 0.28;       // 28 cm grid cell (~0.8x robot diameter for tight bathroom/chair passages)
+const GRID_X0 = 0.14;
+const GRID_Z0 = -11.62;
+const GRID_X1 = 20.40;
+const GRID_Z1 = 0.00;
+const GRID_COLS = Math.ceil((GRID_X1 - GRID_X0) / GRID_CELL) + 1;
+const GRID_ROWS = Math.ceil((GRID_Z1 - GRID_Z0) / GRID_CELL) + 1;
+const SWEEP_RADIUS = 0.44;    // Effective suction + side-brush sweep radius (wall-safe via graph hops <= 2)
+const CLEAN_SPEED = 0.46;     // Brisk, realistic cleaning speed (m/s)
+const TRANSIT_SPEED = 0.54;   // Transit & return-to-base speed (m/s)
 
-const EDGES = [
-  ['dockApproach', 'kokNW'],
-  ['kokNW', 'kokCenter'],
-  ['kokCenter', 'kokEast'],
-  ['kokCenter', 'kokSouth'],
-  ['kokEast', 'kokSouth'],
-  ['kokSouth', 'kokEastDoor'],
-  ['kokEast', 'kokEastDoor'],
-  ['kokEastDoor', 'doorKokHall'],
-  ['kokSouth', 'kokSouthDoor'],
-  ['kokSouthDoor', 'kokPocket'],
-  ['doorKokHall', 'hallSouth'],
-  ['hallSouth', 'hall'],
-  ['hall', 'entre'],
-  ['hallSouth', 'doorHallLivR'],
-  ['doorHallLivR', 'livRNW'],
-  ['kokPocket', 'livLNorth'],
-  ['livLNorth', 'livLNW'],
-  ['livLNorth', 'livLNE'],
-  ['livLNW', 'livLWest'],
-  ['livLNE', 'livLCenter'],
-  ['livLCenter', 'doorLivDbl'],
-  ['doorLivDbl', 'livRCenter'],
-  ['livRCenter', 'livRNW'],
-  ['livRNW', 'livRNorth'],
-  ['livRNorth', 'livRNE'],
-  ['livRNE', 'livRSE'],
-  ['livRCenter', 'livRSouth'],
-  ['livRSouth', 'livRSE'],
-  ['livRSE', 'doorPassage'],
-  ['doorPassage', 'passageWest'],
-  ['passageWest', 'doorSov1'],
-  ['doorSov1', 'sov1Center'],
-];
+function gridIndex(c, r) {
+  return r * GRID_COLS + c;
+}
 
-const ADJACENCY = (() => {
-  const m = new Map();
-  for (const k of Object.keys(WAYPOINTS)) m.set(k, []);
-  for (const [a, b] of EDGES) {
-    m.get(a).push(b);
-    m.get(b).push(a);
+function isNearKitchenThreshold(x, z) {
+  for (const th of KITCHEN_THRESHOLDS) {
+    const coord = th.axis === 'x' ? x : z;
+    const spanCoord = th.axis === 'x' ? z : x;
+    if (Math.abs(coord - th.pos) <= 0.36 && spanCoord >= th.minSpan - 0.18 && spanCoord <= th.maxSpan + 0.18) {
+      return true;
+    }
   }
-  return m;
-})();
-
-// Room cleaning zones (each defines a clean open floor sweep area where the robot runs neat parallel lanes)
-const CLEANING_ZONES = [
-  { id: 'kok-main',   wp: 'kokCenter',  minX: 1.55, maxX: 5.15, minZ: -9.15, maxZ: -6.20 },
-  { id: 'hall-zone',  wp: 'hall',       minX: 6.70, maxX: 9.25, minZ: -8.90, maxZ: -7.65 },
-  { id: 'entre-zone', wp: 'entre',      minX: 6.65, maxX: 7.70, minZ: -11.00, maxZ: -9.55 },
-  { id: 'liv-l-zone', wp: 'livLNorth',  minX: 0.95, maxX: 5.85, minZ: -5.35, maxZ: -1.40 },
-  { id: 'liv-r-zone', wp: 'livRCenter', minX: 8.20, maxX: 12.15, minZ: -5.80, maxZ: -1.10 },
-  { id: 'sov1-zone',  wp: 'sov1Center', minX: 13.70, maxX: 14.95, minZ: -5.20, maxZ: -2.65 },
-];
+  return false;
+}
 
 function normalizeAngle(a) {
   let d = ((a + Math.PI) % (Math.PI * 2)) - Math.PI;
@@ -617,7 +556,6 @@ export class DreameL50Agent {
     // Lifecycle state: 'cleaning' | 'returning' | 'dock_align' | 'docking' | 'emptying' | 'charging' | 'undocking'
     this.state = 'cleaning';
     this.stateTimer = 0;
-    this.cleanDuration = 48 + Math.random() * 22; // 48–70 s cleaning cycle before returning to base
     this.chargeDuration = 11 + Math.random() * 5;
     this.turretLift = 1.0; // 1 = raised, 0 = retracted flush
 
@@ -629,13 +567,23 @@ export class DreameL50Agent {
     this._lastDropLanded = false;
     this._lastDisplayedLabel = 'Cleaning';
 
-    // Cleaning lane & navigation state
-    this.zoneIndex = 0;
-    this.zoneTimer = 11 + Math.random() * 8; // Venture across kitchen thresholds into adjacent rooms promptly
+    // Dynamic full-floor coverage grid & room-by-room sweep state
+    this.gridCells = new Map();
+    this.dockCellIdx = null;
+    this.envSignature = '';
+    this.cleanedCells = new Set();
+    this.cleanedCoords = [];
+    this.skippedCells = new Set();
+    this.reachableTotal = 0;
+    this.reachableCleaned = 0;
+    this.coveragePercent = 0;
+    this.activeRoomId = 'kok';
+    this.sweepDirX = 1;
+    this.targetCellIdx = null;
+    this.targetTimer = 0;
+    this.targetStuckCount = 0;
+    this.returnRetryTimer = 0;
     this.path = [];
-    this.laneHeading = 0.25;
-    this.laneTurnPause = 0;
-    this.laneTurnDir = 1;
     this.stuckTimer = 0;
     this.lastProgressPos = new THREE.Vector2(this.pos.x, this.pos.z);
 
@@ -658,11 +606,24 @@ export class DreameL50Agent {
     this.isNightMode = Boolean(isDark);
   }
 
+  getCoveragePercent() {
+    return this.coveragePercent;
+  }
+
+  getCoverageStats() {
+    return {
+      cleaned: this.reachableCleaned,
+      total: this.reachableTotal,
+      percent: this.coveragePercent,
+    };
+  }
+
   getStatusLabel() {
     if (this.thresholdMode === 'climb') return 'Climbing Step';
     if (this.thresholdMode === 'drop') return 'Crossing Step';
     switch (this.state) {
-      case 'cleaning':   return 'Cleaning';
+      case 'cleaning':
+        return this.reachableTotal > 0 ? `Cleaning ${this.coveragePercent}%` : 'Cleaning';
       case 'returning':  return 'Returning';
       case 'dock_align': return 'Docking';
       case 'docking':    return 'Docking';
@@ -685,27 +646,52 @@ export class DreameL50Agent {
     if (this.state === next) return;
     this.state = next;
     this.stateTimer = 0;
-    if (this.onStateChange) this.onStateChange(next, this.getStatusLabel());
+    const label = this.getStatusLabel();
+    this._lastDisplayedLabel = label;
+    if (this.onStateChange) this.onStateChange(next, label);
   }
 
-  // Send robot back to its kitchen base station on demand
+  _resetCoverage() {
+    this.cleanedCells.clear();
+    this.cleanedCoords = [];
+    this.skippedCells.clear();
+    this.reachableCleaned = 0;
+    this.coveragePercent = 0;
+    this.activeRoomId = 'kok';
+    this.sweepDirX = 1;
+    this.targetCellIdx = null;
+    this.targetTimer = 0;
+    this.targetStuckCount = 0;
+    this.path = [];
+  }
+
+  // Send robot back to its kitchen base station on demand (or after full-floor completion)
   sendToBase() {
     if (this.state === 'docking' || this.state === 'emptying' || this.state === 'charging') return;
-    this.path = this._computePathTo('dockApproach');
+    this.path = [];
+    this.targetCellIdx = null;
+    this.targetStuckCount = 0;
+    this.returnRetryTimer = 0;
     this._setState('returning');
     if (this.onChime) this.onChime(this.pos.x, this.pos.z, 'return');
   }
 
-  // Start / resume cleaning immediately
+  // Start / resume full-floor cleaning immediately
   startCleaning() {
     if (this.state === 'cleaning') return;
     if (this.state === 'charging' || this.state === 'emptying' || this.state === 'docking') {
       this._setState('undocking');
       if (this.onChime) this.onChime(this.pos.x, this.pos.z, 'start');
     } else {
-      this.cleanDuration = 48 + Math.random() * 22;
-      this.zoneTimer = 16 + Math.random() * 12;
-      this.path = [];
+      // If recalled mid-run, resume remaining uncleaned areas; if already 100%, start fresh cycle
+      if (this.reachableTotal > 0 && this.reachableCleaned >= this.reachableTotal) {
+        this._resetCoverage();
+      } else {
+        this.skippedCells.clear();
+        this.path = [];
+        this.targetCellIdx = null;
+        this.targetStuckCount = 0;
+      }
       this._setState('cleaning');
       if (this.onChime) this.onChime(this.pos.x, this.pos.z, 'start');
     }
@@ -720,83 +706,422 @@ export class DreameL50Agent {
     }
   }
 
-  _isDoorPassable(doorId) {
-    if (!doorId) return true;
-    const d = this.interactiveDoors.find((dr) => dr.id === doorId);
-    if (!d) return true;
-    return d.progress >= 0.72;
+  _computeEnvSignature(avoidCtx) {
+    if (!avoidCtx) return '';
+    let sig = '';
+    const doors = avoidCtx.interactiveDoors || this.interactiveDoors || [];
+    for (let i = 0; i < doors.length; i++) {
+      const d = doors[i];
+      // Quantize door progress into closed (0), ~90° (1), ~170° (2)
+      const q = d.progress < 0.72 ? 0 : d.progress < 1.35 ? 1 : 2;
+      sig += q;
+    }
+    const obbs = avoidCtx.obbColliders || [];
+    let hash = obbs.length * 31;
+    for (let i = 0; i < obbs.length; i++) {
+      const o = obbs[i];
+      hash += Math.round(o.cx * 50) * 3 + Math.round(o.cz * 50) * 7 + Math.round(o.halfW * 50) * 11 + Math.round(o.angleRad * 20);
+    }
+    return `${sig}|${obbs.length}|${hash}`;
   }
 
-  _nearestWaypoint(x, z) {
-    let bestKey = 'kokCenter';
-    let bestD = Infinity;
-    for (const [k, wp] of Object.entries(WAYPOINTS)) {
-      if (wp.doorId && !this._isDoorPassable(wp.doorId)) continue;
-      const d = Math.hypot(wp.x - x, wp.z - z);
-      if (d < bestD) {
-        bestD = d;
-        bestKey = k;
-      }
-    }
-    return bestKey;
+  _ensureNavGrid(avoidCtx) {
+    if (!avoidCtx) return;
+    const sig = this._computeEnvSignature(avoidCtx);
+    if (sig === this.envSignature && this.gridCells.size > 0) return;
+    this.envSignature = sig;
+    this._rebuildNavGrid(avoidCtx);
+    // Clear temporary skips when doors or furniture change so newly opened areas are visited
+    this.skippedCells.clear();
+    this.path = [];
+    this.targetCellIdx = null;
   }
 
-  _computePathTo(goalKey) {
-    const startKey = this._nearestWaypoint(this.pos.x, this.pos.z);
-    if (startKey === goalKey) return [WAYPOINTS[goalKey]];
+  _rebuildNavGrid(avoidCtx) {
+    const wallColliders = avoidCtx.wallColliders || [];
+    const boxColliders = avoidCtx.boxColliders || [];
+    const obbColliders = avoidCtx.obbColliders || [];
+    const interactiveDoors = avoidCtx.interactiveDoors || this.interactiveDoors || [];
 
-    const queue = [startKey];
-    const prev = new Map([[startKey, null]]);
-    while (queue.length > 0) {
-      const cur = queue.shift();
-      if (cur === goalKey) break;
-      for (const nb of ADJACENCY.get(cur) || []) {
-        if (prev.has(nb)) continue;
-        const wp = WAYPOINTS[nb];
-        if (wp.doorId && !this._isDoorPassable(wp.doorId)) continue;
-        prev.set(nb, cur);
-        queue.push(nb);
+    const cells = new Map();
+
+    for (let r = 0; r < GRID_ROWS; r++) {
+      const rawZ = GRID_Z0 + r * GRID_CELL;
+      for (let c = 0; c < GRID_COLS; c++) {
+        const rawX = GRID_X0 + c * GRID_CELL;
+        const res = pushCircleFromEnvironment(
+          rawX,
+          rawZ,
+          ROBOT_RADIUS + 0.012,
+          wallColliders,
+          boxColliders,
+          obbColliders,
+          interactiveDoors,
+          true
+        );
+        if (Math.hypot(res.x - rawX, res.z - rawZ) > 0.085) continue;
+
+        // Re-verify the nudged point actually has full clearance on all sides (rejects narrow pinches)
+        const verify = pushCircleFromEnvironment(
+          res.x,
+          res.z,
+          ROBOT_RADIUS + 0.012,
+          wallColliders,
+          boxColliders,
+          obbColliders,
+          interactiveDoors,
+          true
+        );
+        if (Math.hypot(verify.x - res.x, verify.z - res.z) > 0.005) continue;
+
+        const room = getRoomAt(res.x, res.z);
+        if (room && room.outdoor) continue;
+        if (!room) {
+          // Keep doorway transition cells between indoor rooms while rejecting exterior void
+          const nearIndoor =
+            (getRoomAt(res.x + 0.20, res.z) && !getRoomAt(res.x + 0.20, res.z).outdoor) ||
+            (getRoomAt(res.x - 0.20, res.z) && !getRoomAt(res.x - 0.20, res.z).outdoor) ||
+            (getRoomAt(res.x, res.z + 0.20) && !getRoomAt(res.x, res.z + 0.20).outdoor) ||
+            (getRoomAt(res.x, res.z - 0.20) && !getRoomAt(res.x, res.z - 0.20).outdoor);
+          if (!nearIndoor) continue;
+        }
+
+        const idx = gridIndex(c, r);
+        cells.set(idx, {
+          idx,
+          c,
+          r,
+          x: res.x,
+          z: res.z,
+          room: room ? room.id : 'doorway',
+          neighbors: [],
+        });
       }
     }
 
-    if (!prev.has(goalKey)) {
-      return [WAYPOINTS[goalKey]];
+    // Build 4-connected wall-safe edges with strict 3-point clearance sampling along each transition
+    for (const cell of cells.values()) {
+      for (const [dc, dr] of [[1, 0], [0, 1]]) {
+        const nbIdx = gridIndex(cell.c + dc, cell.r + dr);
+        const nb = cells.get(nbIdx);
+        if (!nb) continue;
+        let edgeClear = true;
+        for (const t of [0.25, 0.5, 0.75]) {
+          const mx = cell.x + (nb.x - cell.x) * t;
+          const mz = cell.z + (nb.z - cell.z) * t;
+          const mres = pushCircleFromEnvironment(
+            mx,
+            mz,
+            ROBOT_RADIUS + 0.008,
+            wallColliders,
+            boxColliders,
+            obbColliders,
+            interactiveDoors,
+            true
+          );
+          if (Math.hypot(mres.x - mx, mres.z - mz) > 0.005) {
+            edgeClear = false;
+            break;
+          }
+        }
+        if (!edgeClear) continue;
+        cell.neighbors.push(nbIdx);
+        nb.neighbors.push(cell.idx);
+      }
     }
 
-    const keys = [];
-    let cur = goalKey;
-    while (cur) {
-      keys.push(cur);
-      cur = prev.get(cur);
-    }
-    keys.reverse();
-    return keys.map((k) => WAYPOINTS[k]);
+    this.gridCells = cells;
+    this.dockCellIdx = this._nearestGridCell(VACUUM_BASE.x, VACUUM_BASE.approachZ);
   }
 
-  _pickNextCleaningZone() {
-    // Filter to zones reachable through currently open doors
-    const startKey = this._nearestWaypoint(this.pos.x, this.pos.z);
-    const reachable = new Set([startKey]);
-    const queue = [startKey];
-    while (queue.length > 0) {
-      const cur = queue.shift();
-      for (const nb of ADJACENCY.get(cur) || []) {
-        if (reachable.has(nb)) continue;
-        const wp = WAYPOINTS[nb];
-        if (wp.doorId && !this._isDoorPassable(wp.doorId)) continue;
-        reachable.add(nb);
-        queue.push(nb);
+  _nearestGridCell(x, z) {
+    if (this.gridCells.size === 0) return null;
+    // Fast local window search first
+    const c0 = Math.round((x - GRID_X0) / GRID_CELL);
+    const r0 = Math.round((z - GRID_Z0) / GRID_CELL);
+    let bestIdx = null;
+    let bestD2 = Infinity;
+
+    for (let rad = 1; rad <= 4 && bestIdx === null; rad++) {
+      for (let dr = -rad; dr <= rad; dr++) {
+        const r = r0 + dr;
+        if (r < 0 || r >= GRID_ROWS) continue;
+        for (let dc = -rad; dc <= rad; dc++) {
+          const c = c0 + dc;
+          if (c < 0 || c >= GRID_COLS) continue;
+          const idx = gridIndex(c, r);
+          const cell = this.gridCells.get(idx);
+          if (!cell) continue;
+          const d2 = (cell.x - x) ** 2 + (cell.z - z) ** 2;
+          if (d2 < bestD2) {
+            bestD2 = d2;
+            bestIdx = idx;
+          }
+        }
       }
     }
 
-    const candidates = CLEANING_ZONES.filter((z) => reachable.has(z.wp));
-    if (candidates.length === 0) return CLEANING_ZONES[0];
-    if (candidates.length === 1) return candidates[0];
+    if (bestIdx !== null) return bestIdx;
 
-    const others = candidates.filter((_, idx) => idx !== this.zoneIndex);
-    const pick = others[Math.floor(Math.random() * others.length)] || candidates[0];
-    this.zoneIndex = CLEANING_ZONES.indexOf(pick);
-    return pick;
+    // Fallback global scan
+    for (const cell of this.gridCells.values()) {
+      const d2 = (cell.x - x) ** 2 + (cell.z - z) ** 2;
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        bestIdx = cell.idx;
+      }
+    }
+    return bestIdx;
+  }
+
+  _runGridBfs(startIdx, goalIdx = null) {
+    const dist = new Map();
+    const parent = new Map();
+    if (startIdx === null || !this.gridCells.has(startIdx)) {
+      return { dist, parent };
+    }
+    dist.set(startIdx, 0);
+    parent.set(startIdx, null);
+    const queue = [startIdx];
+    let head = 0;
+
+    while (head < queue.length) {
+      const curIdx = queue[head++];
+      if (goalIdx !== null && curIdx === goalIdx) break;
+      const curDist = dist.get(curIdx);
+      const cell = this.gridCells.get(curIdx);
+      for (let i = 0; i < cell.neighbors.length; i++) {
+        const nbIdx = cell.neighbors[i];
+        if (dist.has(nbIdx)) continue;
+        dist.set(nbIdx, curDist + 1);
+        parent.set(nbIdx, curIdx);
+        queue.push(nbIdx);
+      }
+    }
+    return { dist, parent };
+  }
+
+  _reconstructCellPath(parent, goalIdx) {
+    const indices = [];
+    let cur = goalIdx;
+    while (cur !== null && cur !== undefined) {
+      indices.push(cur);
+      cur = parent.get(cur);
+    }
+    indices.reverse();
+    return indices;
+  }
+
+  _isSegmentClear(ax, az, bx, bz, avoidCtx) {
+    if (!avoidCtx) return true;
+    const dist = Math.hypot(bx - ax, bz - az);
+    const steps = Math.max(2, Math.ceil(dist / 0.12));
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const sx = ax + (bx - ax) * t;
+      const sz = az + (bz - az) * t;
+      if (isNearKitchenThreshold(sx, sz)) return false;
+      const res = pushCircleFromEnvironment(
+        sx,
+        sz,
+        ROBOT_RADIUS + 0.012,
+        avoidCtx.wallColliders || [],
+        avoidCtx.boxColliders || [],
+        avoidCtx.obbColliders || [],
+        avoidCtx.interactiveDoors || this.interactiveDoors || [],
+        true
+      );
+      if (Math.hypot(res.x - sx, res.z - sz) > 0.025) return false;
+    }
+    return true;
+  }
+
+  _smoothCellPath(indices, avoidCtx) {
+    if (!indices || indices.length === 0) return [];
+    const pts = indices.map((idx) => this.gridCells.get(idx)).filter(Boolean);
+    if (pts.length <= 2) {
+      return pts.map((c) => ({ x: c.x, z: c.z, idx: c.idx, room: c.room }));
+    }
+
+    const smoothed = [];
+    let i = 0;
+    smoothed.push({ x: pts[0].x, z: pts[0].z, idx: pts[0].idx, room: pts[0].room });
+
+    while (i < pts.length - 1) {
+      let bestJ = i + 1;
+      const maxJ = Math.min(pts.length - 1, i + 8);
+      for (let j = i + 2; j <= maxJ; j++) {
+        // Never skip through doorway or kitchen-threshold cells so robot enters squarely
+        let hitsSpecial = false;
+        for (let k = i + 1; k <= j; k++) {
+          if (pts[k].room === 'doorway' || isNearKitchenThreshold(pts[k].x, pts[k].z)) {
+            hitsSpecial = true;
+            break;
+          }
+        }
+        if (hitsSpecial) break;
+        if (Math.hypot(pts[j].x - pts[i].x, pts[j].z - pts[i].z) > 2.2) break;
+        if (this._isSegmentClear(pts[i].x, pts[i].z, pts[j].x, pts[j].z, avoidCtx)) {
+          bestJ = j;
+        }
+      }
+      i = bestJ;
+      smoothed.push({ x: pts[i].x, z: pts[i].z, idx: pts[i].idx, room: pts[i].room });
+    }
+
+    // Drop the starting cell if robot is already right on top of it
+    if (smoothed.length > 1 && Math.hypot(smoothed[0].x - this.pos.x, smoothed[0].z - this.pos.z) < 0.20) {
+      smoothed.shift();
+    }
+    return smoothed;
+  }
+
+  _markCleanedAroundRobot() {
+    const curIdx = this._nearestGridCell(this.pos.x, this.pos.z);
+    if (curIdx === null) return;
+    const curCell = this.gridCells.get(curIdx);
+    const curRoom = curCell ? curCell.room : null;
+
+    // Bounded graph BFS (depth <= 2) ensures sweep radius never bleeds through thin walls
+    const depth = new Map([[curIdx, 0]]);
+    const queue = [curIdx];
+    let head = 0;
+    let newlyMarked = 0;
+
+    while (head < queue.length) {
+      const idx = queue[head++];
+      const d = depth.get(idx);
+      const cell = this.gridCells.get(idx);
+      if (!cell) continue;
+
+      // Require robot body to actually enter a different room (e.g. WC) rather than sweeping across a doorway
+      const maxSweep = cell.room === curRoom ? SWEEP_RADIUS : 0.20;
+      if (
+        cell.room !== 'doorway' &&
+        !this.cleanedCells.has(idx) &&
+        Math.hypot(cell.x - this.pos.x, cell.z - this.pos.z) <= maxSweep
+      ) {
+        this.cleanedCells.add(idx);
+        this.cleanedCoords.push([cell.x, cell.z]);
+        newlyMarked++;
+      }
+
+      if (d < 2) {
+        for (let i = 0; i < cell.neighbors.length; i++) {
+          const nbIdx = cell.neighbors[i];
+          if (!depth.has(nbIdx)) {
+            depth.set(nbIdx, d + 1);
+            queue.push(nbIdx);
+          }
+        }
+      }
+    }
+
+    if (newlyMarked > 0 && this.reachableTotal > 0) {
+      this.reachableCleaned = Math.min(this.reachableTotal, this.reachableCleaned + newlyMarked);
+      this.coveragePercent = Math.min(100, Math.round((this.reachableCleaned / this.reachableTotal) * 100));
+    }
+  }
+
+  _planNextCleaningTarget(avoidCtx) {
+    const startIdx = this._nearestGridCell(this.pos.x, this.pos.z);
+    if (startIdx === null) return false;
+    const startCell = this.gridCells.get(startIdx);
+    const { dist, parent } = this._runGridBfs(startIdx);
+
+    let totalReachable = 0;
+    let cleanedReachable = 0;
+    const uncleanedInRoom = [];
+    let bestOtherCell = null;
+    let bestOtherDist = Infinity;
+
+    const preferredRoom =
+      this.activeRoomId && this.activeRoomId !== 'doorway'
+        ? this.activeRoomId
+        : startCell.room !== 'doorway'
+          ? startCell.room
+          : 'kok';
+
+    for (const [idx, d] of dist) {
+      const cell = this.gridCells.get(idx);
+      if (!cell || cell.room === 'doorway' || this.skippedCells.has(idx)) continue;
+      totalReachable++;
+      if (this.cleanedCells.has(idx)) {
+        cleanedReachable++;
+        continue;
+      }
+      if (cell.room === preferredRoom) {
+        uncleanedInRoom.push({ cell, d });
+      } else if (d < bestOtherDist) {
+        bestOtherDist = d;
+        bestOtherCell = cell;
+      }
+    }
+
+    this.reachableTotal = totalReachable;
+    this.reachableCleaned = cleanedReachable;
+    this.coveragePercent = totalReachable > 0 ? Math.min(100, Math.round((cleanedReachable / totalReachable) * 100)) : 100;
+
+    let chosenCell = null;
+
+    if (uncleanedInRoom.length > 0) {
+      // Neat parallel boustrophedon (lawnmower) sweep within the active room
+      let bestScore = Infinity;
+      for (let i = 0; i < uncleanedInRoom.length; i++) {
+        const { cell, d } = uncleanedInRoom[i];
+        let score = d;
+        const dr = Math.abs(cell.r - startCell.r);
+        const dc = cell.c - startCell.c;
+
+        // Strong preference for continuing along the current row lane in the current sweep direction
+        if (dr === 0 && d <= 4) {
+          score -= 0.85;
+          if (Math.sign(dc) === this.sweepDirX) {
+            score -= 0.55;
+          }
+        } else if (dr <= 2 && d <= 5) {
+          // Smooth U-turn onto adjacent parallel lane
+          score -= 0.25;
+        }
+
+        if (score < bestScore) {
+          bestScore = score;
+          chosenCell = cell;
+        }
+      }
+      if (chosenCell && chosenCell.c !== startCell.c) {
+        this.sweepDirX = Math.sign(chosenCell.c - startCell.c);
+      }
+      this.activeRoomId = preferredRoom;
+    } else if (bestOtherCell) {
+      // Current room is 100% cleaned: advance to the nearest uncleaned area in the next room
+      chosenCell = bestOtherCell;
+      this.activeRoomId = bestOtherCell.room;
+    } else {
+      // All reachable floor areas across the entire apartment have been visited!
+      this.coveragePercent = 100;
+      return false;
+    }
+
+    const rawPath = this._reconstructCellPath(parent, chosenCell.idx);
+    this.path = this._smoothCellPath(rawPath, avoidCtx);
+    this.targetCellIdx = chosenCell.idx;
+    this.targetTimer = 0;
+    this.targetStuckCount = 0;
+    return true;
+  }
+
+  _planPathToDock(avoidCtx) {
+    const startIdx = this._nearestGridCell(this.pos.x, this.pos.z);
+    if (startIdx === null || this.dockCellIdx === null) return false;
+    const { parent } = this._runGridBfs(startIdx, this.dockCellIdx);
+    if (!parent.has(this.dockCellIdx)) return false;
+
+    const rawPath = this._reconstructCellPath(parent, this.dockCellIdx);
+    const smoothed = this._smoothCellPath(rawPath, avoidCtx);
+    smoothed.push({ x: VACUUM_BASE.x, z: VACUUM_BASE.approachZ, idx: this.dockCellIdx, room: 'kok' });
+    this.path = smoothed;
+    return true;
   }
 
   _steerAndMove(dt, targetX, targetZ, moveSpeed, avoidCtx, allowDockEntry = false) {
@@ -811,33 +1136,36 @@ export class DreameL50Agent {
     let desiredYaw = Math.atan2(dx, dz);
     if (avoidCtx && !allowDockEntry) {
       const otherBlockers = (avoidCtx.blockers || []).filter((b) => b.ref !== this);
-      const steer = computeAvoidanceSteer(
-        this.pos.x,
-        this.pos.z,
-        ROBOT_RADIUS + 0.03,
-        dx / dist,
-        dz / dist,
-        otherBlockers,
-        0,
-        1,
-        avoidCtx.wallColliders,
-        avoidCtx.boxColliders,
-        avoidCtx.interactiveDoors,
-        avoidCtx.obbColliders,
-        true
-      );
-      if (steer) {
-        desiredYaw = Math.atan2(steer.dirX, steer.dirZ);
+      // Grid path already avoids static furniture; keep dynamic avoidance for people, dogs, toddlers & player
+      if (otherBlockers.length > 0) {
+        const steer = computeAvoidanceSteer(
+          this.pos.x,
+          this.pos.z,
+          ROBOT_RADIUS + 0.03,
+          dx / dist,
+          dz / dist,
+          otherBlockers,
+          0,
+          1,
+          avoidCtx.wallColliders,
+          avoidCtx.boxColliders,
+          avoidCtx.interactiveDoors,
+          avoidCtx.obbColliders,
+          false
+        );
+        if (steer && steer.blockedPoint) {
+          desiredYaw = Math.atan2(steer.dirX, steer.dirZ);
+        }
       }
     }
 
     const yawDiff = normalizeAngle(desiredYaw - this.yaw);
-    const turnRate = 2.4;
+    const turnRate = 3.4;
     this.yaw = normalizeAngle(this.yaw + Math.max(-turnRate * dt, Math.min(turnRate * dt, yawDiff)));
 
-    // Real differential-drive robot pivots before driving fast when turning sharply,
+    // True differential-drive robot pivots in place for sharp turns (essential in tight spaces like WC),
     // and slows gently while ProLeap-climbing or descending a 4 cm kitchen doorway threshold
-    const alignFactor = Math.max(0.18, Math.cos(yawDiff));
+    const alignFactor = Math.abs(yawDiff) > 1.05 ? 0 : Math.max(0.08, Math.cos(yawDiff));
     const v = moveSpeed * alignFactor * this.thresholdSpeedScale;
     this.speed = v;
 
@@ -885,6 +1213,10 @@ export class DreameL50Agent {
         }
       : null;
 
+    if (this.state === 'cleaning' || this.state === 'returning') {
+      this._ensureNavGrid(activeAvoidCtx);
+    }
+
     if (this.state === 'cleaning') {
       this._updateCleaning(dt, activeAvoidCtx);
     } else if (this.state === 'returning') {
@@ -904,7 +1236,7 @@ export class DreameL50Agent {
     // Solve floor elevation + ProLeap™ 4 cm kitchen doorway threshold climb / drop kinematics
     this._updateThresholdTraversal(dt);
 
-    // Notify HUD if threshold crossing temporarily updated the status label
+    // Notify HUD if threshold crossing or live coverage % updated the status label
     const currentLabel = this.getStatusLabel();
     if (currentLabel !== this._lastDisplayedLabel) {
       this._lastDisplayedLabel = currentLabel;
@@ -917,118 +1249,117 @@ export class DreameL50Agent {
   }
 
   _updateCleaning(dt, avoidCtx) {
-    // Periodically return to base station to wash mops / auto-empty & recharge!
-    if (this.stateTimer >= this.cleanDuration) {
-      this.sendToBase();
-      return;
+    // Continuously mark swept floor cells within wall-safe reach of the robot
+    this._markCleanedAroundRobot();
+
+    // If the final target cell is already swept while approaching (and not mid-threshold), advance cleanly
+    if (
+      this.targetCellIdx !== null &&
+      this.path.length <= 1 &&
+      this.cleanedCells.has(this.targetCellIdx) &&
+      !isNearKitchenThreshold(this.pos.x, this.pos.z)
+    ) {
+      this.path = [];
+      this.targetCellIdx = null;
     }
 
-    // Rotate between reachable rooms every ~20–30 s
-    this.zoneTimer -= dt;
-    if (this.zoneTimer <= 0 && this.path.length === 0) {
-      const nextZone = this._pickNextCleaningZone();
-      this.path = this._computePathTo(nextZone.wp);
-      this.zoneTimer = 20 + Math.random() * 14;
-      this.laneHeading = (Math.floor(Math.random() * 4) * Math.PI) / 2;
-    }
-
-    // If traveling between rooms, follow waypoint path
-    if (this.path.length > 0) {
-      const target = this.path[0];
-      if (target.doorId && !this._isDoorPassable(target.doorId)) {
-        // Door closed mid-transit: re-pick an accessible room
-        this.path = [];
-        const z = this._pickNextCleaningZone();
-        this.path = this._computePathTo(z.wp);
+    // Pick next uncleaned floor area (finishes current room before moving to nearest uncleaned room)
+    if (this.path.length === 0) {
+      const hasMore = this._planNextCleaningTarget(avoidCtx);
+      if (!hasMore) {
+        // Every reachable floor area in all accessible rooms has been visited — return to base!
+        this.sendToBase();
         return;
       }
-      const { arrived } = this._steerAndMove(dt, target.x, target.z, 0.36, avoidCtx, false);
-      if (arrived) {
-        this.path.shift();
+    }
+
+    const target = this.path[0];
+    if (!target) return;
+
+    this.targetTimer += dt;
+    const isTransit = this.path.length > 2 || target.room === 'doorway';
+    const moveSpeed = isTransit ? TRANSIT_SPEED : CLEAN_SPEED;
+    const { arrived } = this._steerAndMove(dt, target.x, target.z, moveSpeed, avoidCtx, false);
+
+    if (arrived) {
+      this.path.shift();
+      this.targetTimer = 0;
+      this.targetStuckCount = 0;
+      if (this.path.length === 0 && this.targetCellIdx !== null) {
+        // Ensure arrival marks the reached target cell even on tight corners
+        if (!this.cleanedCells.has(this.targetCellIdx)) {
+          const cell = this.gridCells.get(this.targetCellIdx);
+          if (cell && cell.room !== 'doorway') {
+            this.cleanedCells.add(this.targetCellIdx);
+            this.cleanedCoords.push([cell.x, cell.z]);
+          }
+        }
+        this.targetCellIdx = null;
       }
-      this._checkStuck(dt);
-      return;
-    }
-
-    // Inside active room: realistic boustrophedon straight-line sweep + smooth obstacle pivot!
-    if (this.laneTurnPause > 0) {
-      this.laneTurnPause -= dt;
-      this.speed = 0;
-      const diff = normalizeAngle(this.laneHeading - this.yaw);
-      this.yaw = normalizeAngle(this.yaw + Math.max(-2.4 * dt, Math.min(2.4 * dt, diff)));
-      return;
-    }
-
-    const zone = CLEANING_ZONES[this.zoneIndex] || CLEANING_ZONES[0];
-    const aheadX = this.pos.x + Math.sin(this.laneHeading) * 0.85;
-    const aheadZ = this.pos.z + Math.cos(this.laneHeading) * 0.85;
-    const { blocked } = this._steerAndMove(dt, aheadX, aheadZ, 0.33, avoidCtx, false);
-
-    // Turn neatly at zone edge or when bumper/LiDAR meets furniture/wall/person
-    const outOfZone =
-      this.pos.x < zone.minX || this.pos.x > zone.maxX ||
-      this.pos.z < zone.minZ || this.pos.z > zone.maxZ;
-
-    if (blocked || outOfZone) {
-      // Pivot cleanly to next sweep heading (~120–165° turn like real robotic edge bounce + parallel offset)
-      const turnAngle = (Math.PI * (0.68 + Math.random() * 0.28)) * this.laneTurnDir;
-      this.laneHeading = normalizeAngle(this.yaw + turnAngle);
-      if (Math.random() < 0.35) this.laneTurnDir *= -1;
-      this.laneTurnPause = 0.28;
-      // Nudge slightly back inside zone center if drifted outside
-      if (outOfZone) {
-        const cx = (zone.minX + zone.maxX) * 0.5;
-        const cz = (zone.minZ + zone.maxZ) * 0.5;
-        this.laneHeading = Math.atan2(cx - this.pos.x, cz - this.pos.z) + (Math.random() - 0.5) * 0.55;
+    } else if (this.targetTimer > 12.0) {
+      // Safety guard: skip an unexpectedly blocked single target instead of looping forever
+      if (this.targetCellIdx !== null) {
+        this.skippedCells.add(this.targetCellIdx);
       }
+      this.path = [];
+      this.targetCellIdx = null;
+      this.targetTimer = 0;
     }
 
-    this._checkStuck(dt);
+    this._checkStuck(dt, avoidCtx);
   }
 
-  _checkStuck(dt) {
+  _checkStuck(dt, avoidCtx) {
     this.stuckTimer += dt;
-    if (this.stuckTimer < 1.8) return;
+    if (this.stuckTimer < 2.0) return;
     const moved = Math.hypot(this.pos.x - this.lastProgressPos.x, this.pos.z - this.lastProgressPos.z);
     this.lastProgressPos.set(this.pos.x, this.pos.z);
     this.stuckTimer = 0;
 
     if (moved < 0.08) {
-      // Crisp unstuck pivot toward open room center
+      this.targetStuckCount++;
       if (this.state === 'returning') {
-        this.path = this._computePathTo('dockApproach');
+        this._planPathToDock(avoidCtx);
+      } else if (this.targetStuckCount >= 2) {
+        if (this.targetCellIdx !== null) {
+          this.skippedCells.add(this.targetCellIdx);
+        }
+        this.path = [];
+        this.targetCellIdx = null;
+        this.targetStuckCount = 0;
       } else {
-        this.laneHeading = normalizeAngle(this.yaw + Math.PI * (0.75 + Math.random() * 0.5));
-        this.laneTurnPause = 0.22;
+        // Re-plan cleanly around any obstacle or person
+        this.path = [];
       }
+    } else {
+      this.targetStuckCount = 0;
     }
   }
 
   _updateReturning(dt, avoidCtx) {
     if (this.path.length === 0) {
-      this.path = this._computePathTo('dockApproach');
-    }
-    const target = this.path[0];
-    // If a door between the robot and kitchen got closed, gently wait/fallback to cleaning current room
-    if (target.doorId && !this._isDoorPassable(target.doorId)) {
-      const room = getRoomAt(this.pos.x, this.pos.z);
-      if (room && room.id !== 'kok') {
-        // Re-try path or continue cleaning until kitchen door opens
-        this.cleanDuration = 28;
-        this.path = [];
-        this._setState('cleaning');
+      const ok = this._planPathToDock(avoidCtx);
+      if (!ok) {
+        // Kitchen route is currently blocked by a closed door: pause briefly and re-check periodically
+        this.speed = 0;
+        this.returnRetryTimer += dt;
+        if (this.returnRetryTimer >= 2.5) {
+          this.returnRetryTimer = 0;
+          this.envSignature = ''; // Force grid refresh to detect reopened doors
+        }
         return;
       }
     }
 
-    const { arrived } = this._steerAndMove(dt, target.x, target.z, 0.38, avoidCtx, false);
+    const target = this.path[0];
+    const { arrived } = this._steerAndMove(dt, target.x, target.z, TRANSIT_SPEED, avoidCtx, false);
     if (arrived) {
       this.path.shift();
       if (this.path.length === 0) {
         this._setState('dock_align');
       }
     }
-    this._checkStuck(dt);
+    this._checkStuck(dt, avoidCtx);
   }
 
   _updateDockAlign(dt) {
@@ -1113,10 +1444,8 @@ export class DreameL50Agent {
       this.pos.z = VACUUM_BASE.approachZ;
       this.pos.y = KITCHEN_FLOOR_ELEVATION;
       this.pitch = 0;
-      this.cleanDuration = 48 + Math.random() * 22;
-      this.zoneTimer = 11 + Math.random() * 8;
-      const nextZone = this._pickNextCleaningZone();
-      this.path = this._computePathTo(nextZone.wp);
+      // Start a brand-new full-floor cleaning cycle
+      this._resetCoverage();
       this._setState('cleaning');
     }
   }
@@ -1315,6 +1644,9 @@ export class DreameL50Agent {
       state: this.state,
       baseX: VACUUM_BASE.x,
       baseZ: VACUUM_BASE.z + VACUUM_BASE.depth * 0.5,
+      cleanedCoords: this.cleanedCoords,
+      cellSize: GRID_CELL,
+      coveragePercent: this.coveragePercent,
     };
   }
 }
