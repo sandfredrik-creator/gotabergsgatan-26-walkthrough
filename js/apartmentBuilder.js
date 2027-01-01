@@ -1,8 +1,11 @@
 import * as THREE from 'three';
+import { buildExteriorEnvironment } from './gothenburgExterior.js';
 import { buildWallPaintings } from './paintings.js';
 import {
   BALCONY,
   CEILING_HEIGHT,
+  DOOR_JAMB_WIDTH,
+  DOOR_LEAF_THICK,
   FIXTURES,
   GRID_STEP,
   KITCHEN_FLOOR_ELEVATION,
@@ -49,6 +52,10 @@ export function buildApartment(scene) {
   };
 
   // --- 1. FLOORS & CEILINGS ---
+  const ceilingGroup = new THREE.Group();
+  ceilingGroup.name = 'CeilingGroup';
+  root.add(ceilingGroup);
+
   for (const room of ROOMS) {
     const floorShape = createRoomShape(room.polygon, true);
     const floorGeo = new THREE.ShapeGeometry(floorShape);
@@ -65,7 +72,7 @@ export function buildApartment(scene) {
       const ceilMesh = new THREE.Mesh(ceilGeo, mats.ceiling);
       ceilMesh.rotation.x = Math.PI / 2;
       ceilMesh.position.y = CEILING_HEIGHT;
-      root.add(ceilMesh);
+      ceilingGroup.add(ceilMesh);
     }
   }
 
@@ -73,7 +80,7 @@ export function buildApartment(scene) {
   buildKitchenThresholds(root, mats);
 
   // Decorative ceiling stucco moldings & rosettes in the two Living Rooms (Photos 14, 15, 16, 18)
-  buildCeilingDecor(root, mats);
+  buildCeilingDecor(ceilingGroup, mats);
 
   // Balcony slab & green wrought-iron railing (Photo 3)
   buildBalcony(root, mats, wallColliders);
@@ -206,7 +213,7 @@ export function buildApartment(scene) {
           z1 + uz * mid + normZ * cOff
         );
         crown.rotation.y = faceRotY;
-        root.add(crown);
+        ceilingGroup.add(crown);
       }
     };
 
@@ -272,7 +279,7 @@ export function buildApartment(scene) {
             const crown = new THREE.Mesh(new THREE.BoxGeometry(thick, 0.16, 0.09), mats.trim);
             crown.position.set(cxEnd + nX * 0.04, CEILING_HEIGHT - 0.08, czEnd + nZ * 0.04);
             crown.rotation.y = capRot;
-            root.add(crown);
+            ceilingGroup.add(crown);
           }
         }
       }
@@ -431,7 +438,7 @@ export function buildApartment(scene) {
       canopyMat
     );
     canopy.position.set(lx, CEILING_HEIGHT - 0.015, lz);
-    root.add(canopy);
+    ceilingGroup.add(canopy);
 
     const pt = new THREE.PointLight(0xffe9ce, intensity * 1.45, 11.5, 1.55);
     pt.position.set(lx, CEILING_HEIGHT - 0.25, lz);
@@ -483,15 +490,15 @@ export function buildApartment(scene) {
     for (const [sx, sz] of row.spots) {
       const bezel = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.008, 18), bezelMat);
       bezel.position.set(sx, CEILING_HEIGHT - 0.004, sz);
-      root.add(bezel);
+      ceilingGroup.add(bezel);
 
       const baffle = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.052, 0.011, 16), baffleMat);
       baffle.position.set(sx, CEILING_HEIGHT - 0.006, sz);
-      root.add(baffle);
+      ceilingGroup.add(baffle);
 
       const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.006, 16), lensMat);
       lens.position.set(sx, CEILING_HEIGHT - 0.009, sz);
-      root.add(lens);
+      ceilingGroup.add(lens);
     }
 
     const pt = new THREE.PointLight(0xffe8c8, row.baseIntensity * 1.45, row.distance, 1.45);
@@ -548,6 +555,7 @@ export function buildApartment(scene) {
 
   return {
     root,
+    ceilingGroup,
     wallColliders,
     boxColliders,
     interactiveDoors,
@@ -812,7 +820,7 @@ function buildDoorFrame(root, mats, x1, z1, ux, uz, angle, thick, op) {
   group.position.set(x1 + ux * mid, 0, z1 + uz * mid);
   group.rotation.y = angle;
 
-  const jambW = 0.055;
+  const jambW = DOOR_JAMB_WIDTH;
   const archDepth = thick + 0.024;
 
   const leftJamb = new THREE.Mesh(new THREE.BoxGeometry(jambW, h, archDepth), mats.trim);
@@ -848,9 +856,13 @@ function buildDoorFrame(root, mats, x1, z1, ux, uz, angle, thick, op) {
   root.add(group);
 }
 
-function createDoorLeafMesh(mats, leafW, leafH, isFront, isGlazed, dirSign) {
+function createDoorLeafMesh(mats, leafW, leafH, isFront, isGlazed, dirSign, leafZOffset = 0, showHinges = false) {
+  const outerGroup = new THREE.Group();
   const leafGroup = new THREE.Group();
-  const leafThick = 0.044;
+  leafGroup.position.z = leafZOffset;
+  outerGroup.add(leafGroup);
+
+  const leafThick = DOOR_LEAF_THICK;
   const cx = dirSign * (leafW / 2);
 
   if (isFront) {
@@ -924,14 +936,24 @@ function createDoorLeafMesh(mats, leafW, leafH, isFront, isGlazed, dirSign) {
     leafGroup.add(handle);
   }
 
-  return leafGroup;
+  // Subtle chrome hinge knuckles along the pivot axis (x = 0, z = 0)
+  if (showHinges) {
+    for (const hy of [0.24, leafH * 0.52, leafH - 0.24]) {
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.085, 8), mats.chrome);
+      barrel.position.set(0, hy, 0);
+      outerGroup.add(barrel);
+    }
+  }
+
+  return outerGroup;
 }
 
 function buildInteractiveDoor(root, mats, x1, z1, ux, uz, angle, thick, op) {
-  const clearW = op.end - op.start - 0.08;
+  const jambW = DOOR_JAMB_WIDTH;
+  const clearW = op.end - op.start - jambW * 2;
   const isKitchenDoor = op.id === 'door-kok-hall' || op.id === 'door-kok-living' || op.id === 'door-balcony';
   const doorBaseY = isKitchenDoor ? KITCHEN_FLOOR_ELEVATION + 0.008 : 0;
-  const leafH = op.top - 0.04 - doorBaseY;
+  const leafH = op.top - jambW - doorBaseY;
   const isFront = op.id === 'door-entrance';
 
   const mid = (op.start + op.end) / 2;
@@ -940,79 +962,91 @@ function buildInteractiveDoor(root, mats, x1, z1, ux, uz, angle, thick, op) {
   const pivots = [];
   const isPocket = Boolean(op.pocketDoor && op.doubleDoor);
   const swingSide = -(op.swingDir || 1);
-  const jambOffset = isPocket ? 0 : swingSide * (thick / 2 + 0.008);
+  // Hinge pin sits flush at the swing-side jamb face; leaf body recesses inward by half thickness
+  // so the closed blade seats cleanly inside the frame without protruding proud of the wall.
+  const jambOffset = isPocket ? 0 : swingSide * (thick / 2 + 0.010);
+  const leafZOffset = isPocket ? 0 : -swingSide * (DOOR_LEAF_THICK / 2);
   const offX = -uz * jambOffset;
   const offZ = ux * jambOffset;
 
+  const maxDegL = Array.isArray(op.maxOpenDeg) ? op.maxOpenDeg[0] : (op.maxOpenDeg ?? 170);
+  const maxDegR = Array.isArray(op.maxOpenDeg) ? op.maxOpenDeg[1] : (op.maxOpenDeg ?? 170);
+  const displayMaxDeg = op.doubleDoor ? Math.round(Math.min(maxDegL, maxDegR)) : Math.round(maxDegL);
+
   if (isPocket) {
-    const halfW = clearW / 2;
-    const sStart = op.start + 0.04;
-    const sEnd = op.end - 0.04;
+    const halfW = clearW / 2 - 0.002;
+    const sStart = op.start + jambW;
+    const sEnd = op.end - jambW;
     const slideDist = halfW - 0.035;
 
     const pLeft = new THREE.Group();
     const leftClosed = new THREE.Vector3(x1 + ux * sStart, doorBaseY, z1 + uz * sStart);
     pLeft.position.copy(leftClosed);
     pLeft.rotation.y = angle;
-    pLeft.add(createDoorLeafMesh(mats, halfW, leafH, isFront, false, 1));
+    pLeft.add(createDoorLeafMesh(mats, halfW, leafH, isFront, false, 1, 0, false));
     root.add(pLeft);
 
     const pRight = new THREE.Group();
     const rightClosed = new THREE.Vector3(x1 + ux * sEnd, doorBaseY, z1 + uz * sEnd);
     pRight.position.copy(rightClosed);
     pRight.rotation.y = angle;
-    pRight.add(createDoorLeafMesh(mats, halfW, leafH, isFront, false, -1));
+    pRight.add(createDoorLeafMesh(mats, halfW, leafH, isFront, false, -1, 0, false));
     root.add(pRight);
 
     pivots.push(
-      { group: pLeft, closedPos: leftClosed, slideDir: { x: -ux, z: -uz }, slideDist, leafW: halfW, dirSign: 1 },
-      { group: pRight, closedPos: rightClosed, slideDir: { x: ux, z: uz }, slideDist, leafW: halfW, dirSign: -1 }
+      { group: pLeft, closedPos: leftClosed, slideDir: { x: -ux, z: -uz }, slideDist, leafW: halfW, dirSign: 1, leafZOffset: 0 },
+      { group: pRight, closedPos: rightClosed, slideDir: { x: ux, z: uz }, slideDist, leafW: halfW, dirSign: -1, leafZOffset: 0 }
     );
   } else if (op.doubleDoor) {
-    const halfW = clearW / 2;
-    const sStart = op.start + 0.04;
-    const sEnd = op.end - 0.04;
+    const halfW = clearW / 2 - 0.002;
+    const sStart = op.start + jambW;
+    const sEnd = op.end - jambW;
 
     const pLeft = new THREE.Group();
     pLeft.position.set(x1 + ux * sStart + offX, doorBaseY, z1 + uz * sStart + offZ);
     pLeft.rotation.y = angle;
-    pLeft.add(createDoorLeafMesh(mats, halfW, leafH, isFront, op.glazed, 1));
+    pLeft.add(createDoorLeafMesh(mats, halfW, leafH, isFront, op.glazed, 1, leafZOffset, true));
     root.add(pLeft);
 
     const pRight = new THREE.Group();
     pRight.position.set(x1 + ux * sEnd + offX, doorBaseY, z1 + uz * sEnd + offZ);
     pRight.rotation.y = angle;
-    pRight.add(createDoorLeafMesh(mats, halfW, leafH, isFront, op.glazed, -1));
+    pRight.add(createDoorLeafMesh(mats, halfW, leafH, isFront, op.glazed, -1, leafZOffset, true));
     root.add(pRight);
 
     const a90 = op.swingDir * (Math.PI * 0.5);
-    const a170 = op.swingDir * ((Math.PI * 170) / 180);
+    const aMaxL = op.swingDir * ((Math.PI * maxDegL) / 180);
+    const aMaxR = op.swingDir * ((Math.PI * maxDegR) / 180);
     pivots.push(
-      { group: pLeft, baseAngle: angle, open90Delta: a90, open170Delta: a170, leafW: halfW, dirSign: 1 },
-      { group: pRight, baseAngle: angle, open90Delta: -a90, open170Delta: -a170, leafW: halfW, dirSign: -1 }
+      { group: pLeft, baseAngle: angle, open90Delta: a90, open170Delta: aMaxL, leafW: halfW, dirSign: 1, leafZOffset },
+      { group: pRight, baseAngle: angle, open90Delta: -a90, open170Delta: -aMaxR, leafW: halfW, dirSign: -1, leafZOffset }
     );
   } else {
     const useStart = op.hinge !== 'end';
-    const sPos = useStart ? op.start + 0.04 : op.end - 0.04;
+    const sPos = useStart ? op.start + jambW : op.end - jambW;
     const dirSign = useStart ? 1 : -1;
+    const leafW = clearW - 0.004;
 
     const pivot = new THREE.Group();
     pivot.position.set(x1 + ux * sPos + offX, doorBaseY, z1 + uz * sPos + offZ);
     pivot.rotation.y = angle;
-    pivot.add(createDoorLeafMesh(mats, clearW, leafH, isFront, op.glazed, dirSign));
+    pivot.add(createDoorLeafMesh(mats, leafW, leafH, isFront, op.glazed, dirSign, leafZOffset, true));
     root.add(pivot);
 
     const a90 = op.swingDir * (Math.PI * 0.5) * dirSign;
-    const a170 = op.swingDir * ((Math.PI * 170) / 180) * dirSign;
-    pivots.push({ group: pivot, baseAngle: angle, open90Delta: a90, open170Delta: a170, leafW: clearW, dirSign });
+    const aMax = op.swingDir * ((Math.PI * maxDegL) / 180) * dirSign;
+    pivots.push({ group: pivot, baseAngle: angle, open90Delta: a90, open170Delta: aMax, leafW, dirSign, leafZOffset });
   }
 
+  const maxState = isPocket ? 1 : (Math.max(maxDegL, maxDegR) >= 105 ? 2 : 1);
   const initialState = op.initialOpen ? 1 : 0;
   const record = {
     id: op.id,
     label: op.label || 'Door',
     isPocket,
-    openState: initialState, // 0 = closed, 1 = 90°, 2 = 170° (pocket: 0 or 1)
+    maxState,
+    maxOpenDeg: displayMaxDeg,
+    openState: initialState, // 0 = closed, 1 = 90°, 2 = wide open up to maxOpenDeg (pocket/corner: 0 or 1)
     isOpen: initialState > 0,
     progress: initialState,
     pivots,
@@ -2133,249 +2167,3 @@ function buildWallContactAO(root) {
   }
 }
 
-function makeSkyTexture(stops, withStars = false) {
-  const c = document.createElement('canvas');
-  c.width = withStars ? 512 : 4;
-  c.height = 256;
-  const ctx = c.getContext('2d');
-  const g = ctx.createLinearGradient(0, 0, 0, 256);
-  for (const [pos, col] of stops) g.addColorStop(pos, col);
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, c.width, c.height);
-  if (withStars) {
-    for (let i = 0; i < 220; i++) {
-      const x = (i * 197) % 512;
-      const y = (i * 89) % 135;
-      ctx.fillStyle = `rgba(240, 248, 255, ${0.35 + (i % 5) * 0.14})`;
-      ctx.fillRect(x, y, i % 7 === 0 ? 2 : 1, i % 7 === 0 ? 2 : 1);
-    }
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function buildExteriorEnvironment(root, mats, lightingRefs = null) {
-  const skyTextures = {
-    day: makeSkyTexture([
-      [0.0, '#5d93c9'],
-      [0.45, '#9ec3e5'],
-      [0.62, '#dfebf5'],
-      [1.0, '#c8d2da'],
-    ]),
-    evening: makeSkyTexture([
-      [0.0, '#232b4f'],
-      [0.34, '#7c4c72'],
-      [0.56, '#e58852'],
-      [0.72, '#f4ba7b'],
-      [1.0, '#3e2d2c'],
-    ]),
-    night: makeSkyTexture(
-      [
-        [0.0, '#030712'],
-        [0.48, '#0b152a'],
-        [0.68, '#162542'],
-        [1.0, '#070b14'],
-      ],
-      true
-    ),
-  };
-
-  const skyDomeMat = new THREE.MeshBasicMaterial({
-    map: skyTextures.day,
-    side: THREE.BackSide,
-    depthWrite: false,
-  });
-  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(110, 28, 18), skyDomeMat);
-  skyDome.position.set(-5, -2, -5);
-  root.add(skyDome);
-
-  if (lightingRefs) {
-    lightingRefs.skyDomeMat = skyDomeMat;
-    lightingRefs.skyTextures = skyTextures;
-  }
-
-  // Ground is 11.4m below floor level -> apartment sits authentically on the 4th floor!
-  const groundY = -11.4;
-  const streetMat = new THREE.MeshStandardMaterial({ color: 0x767a7e, roughness: 0.92 });
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(180, 180), streetMat);
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.set(-10, groundY, -5);
-  ground.receiveShadow = true;
-  root.add(ground);
-
-  // Lower 3 stories of our own historic building drop cleanly from y = 0 down to street (y = -11.4)
-  const plinthMat = new THREE.MeshStandardMaterial({ color: 0x6f706b, roughness: 0.9 });
-  const lowerWinMat = new THREE.MeshStandardMaterial({ color: 0x26313c, roughness: 0.22, metalness: 0.45 });
-  const winLitMat = new THREE.MeshStandardMaterial({
-    color: 0x2b3642,
-    emissive: new THREE.Color(0xffca7a),
-    emissiveIntensity: 0,
-    roughness: 0.25,
-    metalness: 0.35,
-  });
-  if (lightingRefs) lightingRefs.streetWinLitMat = winLitMat;
-
-  const corniceMat = new THREE.MeshStandardMaterial({ color: 0xcab68f, roughness: 0.85 });
-
-  // Lower facade under West & South wings (stop at y = -0.08 cleanly underneath interior floor slab)
-  const lowerFacadeH = 11.32;
-  const ownLowerWest = new THREE.Mesh(new THREE.BoxGeometry(13.2, lowerFacadeH, 10.6), mats.walls.exterior);
-  ownLowerWest.position.set(6.2, groundY + lowerFacadeH / 2, -5.0);
-  ownLowerWest.receiveShadow = true;
-  root.add(ownLowerWest);
-
-  const ownLowerEast = new THREE.Mesh(new THREE.BoxGeometry(8.2, lowerFacadeH, 6.6), mats.walls.exterior);
-  ownLowerEast.position.set(16.6, groundY + lowerFacadeH / 2, -3.1);
-  ownLowerEast.receiveShadow = true;
-  root.add(ownLowerEast);
-
-  // Granite basement plinth + horizontal belt cornices along lower stories
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(13.3, 1.5, 10.7), plinthMat);
-  plinth.position.set(6.2, groundY + 0.75, -5.0);
-  root.add(plinth);
-  for (const fy of [-3.8, -7.6]) {
-    const belt = new THREE.Mesh(new THREE.BoxGeometry(13.36, 0.16, 10.76), corniceMat);
-    belt.position.set(6.2, fy, -5.0);
-    root.add(belt);
-  }
-  // Lower-story West windows + lower balconies below our 4th-floor balcony
-  for (const wy of [-2.0, -5.8, -9.4]) {
-    for (const wz of [-9.0, -7.0, -4.3, -1.9]) {
-      const lw = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.9, 1.3), (wy + wz) % 2 === 0 ? winLitMat : lowerWinMat);
-      lw.position.set(-0.42, wy, wz);
-      root.add(lw);
-    }
-    if (wy > -8.0) {
-      const lb = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.14, 2.69), mats.floors.balcony);
-      lb.position.set(-1.17, wy - 1.15, -9.05);
-      root.add(lb);
-      const lrail = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.0, 2.69), mats.balconyRail);
-      lrail.position.set(-1.92, wy - 0.65, -9.05);
-      root.add(lrail);
-    }
-  }
-
-  // --- LUSH CITY PARK OUTSIDE THE BALCONY (WEST SIDE) ---
-  // Paved sidewalk promenade along apartment West front
-  const curb = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.14, 90), streetMat);
-  curb.position.set(-1.8, groundY + 0.07, -5);
-  curb.receiveShadow = true;
-  root.add(curb);
-
-  // Expansive park lawn (x = -8 to -58)
-  const parkLawn = new THREE.Mesh(
-    new THREE.PlaneGeometry(52, 92),
-    new THREE.MeshStandardMaterial({ color: 0x4f7842, roughness: 0.96 })
-  );
-  parkLawn.rotation.x = -Math.PI / 2;
-  parkLawn.position.set(-34, groundY + 0.04, -5);
-  parkLawn.receiveShadow = true;
-  root.add(parkLawn);
-
-  // Winding gravel park paths + central plaza
-  const gravelMat = new THREE.MeshStandardMaterial({ color: 0xc9beaa, roughness: 0.94 });
-  const mainPath = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 86), gravelMat);
-  mainPath.rotation.x = -Math.PI / 2;
-  mainPath.position.set(-16.5, groundY + 0.06, -5);
-  mainPath.receiveShadow = true;
-  root.add(mainPath);
-
-  const crossPath = new THREE.Mesh(new THREE.PlaneGeometry(48, 2.8), gravelMat);
-  crossPath.rotation.x = -Math.PI / 2;
-  crossPath.rotation.z = 0.12;
-  crossPath.position.set(-32, groundY + 0.065, -6.5);
-  crossPath.receiveShadow = true;
-  root.add(crossPath);
-
-  // Reflective park pond visible down & across from balcony
-  const pondRing = new THREE.Mesh(new THREE.RingGeometry(4.6, 5.2, 32), gravelMat);
-  pondRing.rotation.x = -Math.PI / 2;
-  pondRing.position.set(-29, groundY + 0.07, -8);
-  root.add(pondRing);
-
-  const pondWater = new THREE.Mesh(
-    new THREE.CircleGeometry(4.6, 32),
-    new THREE.MeshPhysicalMaterial({
-      color: 0x386675,
-      roughness: 0.08,
-      metalness: 0.15,
-      clearcoat: 0.9,
-      envMapIntensity: 1.6,
-    })
-  );
-  pondWater.rotation.x = -Math.PI / 2;
-  pondWater.position.set(-29, groundY + 0.08, -8);
-  root.add(pondWater);
-
-  // Wooden park benches along path + warm street/park lanterns (glow at evening/night!)
-  const benchWood = new THREE.MeshStandardMaterial({ color: 0x7b5334, roughness: 0.8 });
-  const ironMat = new THREE.MeshStandardMaterial({ color: 0x222926, roughness: 0.45, metalness: 0.7 });
-  for (const bz of [-16, -9, -1, 6]) {
-    const bench = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.48, 1.8), benchWood);
-    bench.position.set(-14.2, groundY + 0.24, bz);
-    root.add(bench);
-
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 4.2, 8), ironMat);
-    pole.position.set(-14.6, groundY + 2.1, bz + 2.4);
-    root.add(pole);
-
-    const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), winLitMat);
-    lantern.position.set(-14.6, groundY + 4.3, bz + 2.4);
-    root.add(lantern);
-  }
-
-  // Distant historic townhouses on far side of park (x = -66)
-  const parkFarBuildings = new THREE.Mesh(new THREE.BoxGeometry(14, 24, 92), mats.walls.exterior);
-  parkFarBuildings.position.set(-67, groundY + 12, -5);
-  parkFarBuildings.receiveShadow = true;
-  root.add(parkFarBuildings);
-  for (const wy of [groundY + 3, groundY + 7.5, groundY + 12, groundY + 16.5]) {
-    for (let wz = -38; wz <= 28; wz += 4.2) {
-      const fw = new THREE.Mesh(new THREE.BoxGeometry(0.15, 2.0, 1.3), (Math.round(wy) + Math.round(wz)) % 3 === 0 ? winLitMat : lowerWinMat);
-      fw.position.set(-59.9, wy, wz);
-      root.add(fw);
-    }
-  }
-
-  // Courtyard facade behind North courtyard windows
-  const facadeCourtyard = new THREE.Mesh(
-    new THREE.BoxGeometry(38, 22, 10),
-    new THREE.MeshStandardMaterial({ color: 0xdccda9, roughness: 0.9 })
-  );
-  facadeCourtyard.position.set(15, groundY + 11, -26);
-  facadeCourtyard.receiveShadow = true;
-  root.add(facadeCourtyard);
-
-  // Tall leafy park & courtyard trees rising cleanly up to 3rd/4th floor canopy height!
-  const leafMats = [
-    new THREE.MeshStandardMaterial({ color: 0x456b3f, roughness: 0.86 }),
-    new THREE.MeshStandardMaterial({ color: 0x547d47, roughness: 0.86 }),
-    new THREE.MeshStandardMaterial({ color: 0x3b5e36, roughness: 0.88 }),
-  ];
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4b3c, roughness: 0.9 });
-  const treeCoords = [
-    // Balcony Park avenue & interior trees (crowns rise to y = -2..+4!)
-    [-11.5, -18, 1.35], [-12.0, -7.5, 1.25], [-11.5, 2.0, 1.4],
-    [-21.5, -22, 1.5], [-21.0, -12, 1.3], [-21.5, -2.5, 1.45], [-22.0, 7.5, 1.35],
-    [-29.0, -18, 1.4], [-35.5, -11, 1.55], [-34.0, 1.0, 1.45],
-    [-42.0, -20, 1.6], [-44.0, -6.0, 1.5], [-43.0, 8.0, 1.55],
-    // North courtyard trees
-    [12.0, -16, 1.3], [19.0, -15, 1.2],
-  ];
-  treeCoords.forEach(([tx, tz, scale], idx) => {
-    const trunkH = 9.0 * scale;
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * scale, 0.30 * scale, trunkH, 8), trunkMat);
-    trunk.position.set(tx, groundY + trunkH / 2, tz);
-    root.add(trunk);
-    const lMat = leafMats[idx % leafMats.length];
-    const crownBaseY = groundY + trunkH;
-    for (const [ox, oy, oz, r] of [[0, 2.2, 0, 2.5], [-1.3, 1.2, 1.0, 1.9], [1.4, 1.4, -0.9, 2.0], [0.4, 3.2, 0.6, 1.7]]) {
-      const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(r * scale, 1), lMat);
-      crown.position.set(tx + ox * scale, crownBaseY + oy * scale, tz + oz * scale);
-      crown.castShadow = true;
-      crown.receiveShadow = true;
-      root.add(crown);
-    }
-  });
-}

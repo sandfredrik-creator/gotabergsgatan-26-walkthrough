@@ -373,7 +373,7 @@ export class PlayerController {
 
     if (interactTarget.kind === 'door') {
       const door = interactTarget.obj;
-      const maxState = door.isPocket ? 1 : 2;
+      const maxState = door.maxState ?? (door.isPocket ? 1 : 2);
       door.openState = (door.openState + 1) % (maxState + 1);
       door.isOpen = door.openState > 0;
     } else if (interactTarget.kind === 'cabinet') {
@@ -524,7 +524,26 @@ export class PlayerController {
       this.applyRotation();
     }
 
-    // Animate doors smoothly (0 = closed, 1 = open 90°, 2 = full open 170° against wall)
+    this.updateDoorsAndCabinets(clampedDt);
+
+    if (this.onInteractPrompt) {
+      const ctx = this.getInteractContext();
+      const it = ctx.interactTarget;
+      const st = ctx.seatTarget;
+      const itState = it
+        ? (it.kind === 'lamp' ? it.obj.item.isOn !== false : it.obj.openState ?? '')
+        : '';
+      const key = `${it ? `${it.kind}:${it.obj.id || it.obj.item?.uid || it.obj.uid || ''}:${itState}` : ''}|${st ? `${st.kind}:${st.obj.key || ''}` : ''}`;
+      if (key !== this._lastPromptKey) {
+        this._lastPromptKey = key;
+        this.onInteractPrompt(ctx);
+      }
+    }
+  }
+
+  updateDoorsAndCabinets(dt) {
+    const clampedDt = Math.min(dt, 0.05);
+    // Animate doors smoothly (0 = closed, 1 = open 90°, 2 = wide open up to maxOpenDeg)
     for (const door of this.interactiveDoors) {
       if (door._soundOpenState === undefined) door._soundOpenState = door.openState;
       if (door.openState !== door._soundOpenState) {
@@ -591,20 +610,6 @@ export class PlayerController {
             p.group.rotation.y = p.openDelta * k;
           }
         }
-      }
-    }
-
-    if (this.onInteractPrompt) {
-      const ctx = this.getInteractContext();
-      const it = ctx.interactTarget;
-      const st = ctx.seatTarget;
-      const itState = it
-        ? (it.kind === 'lamp' ? it.obj.item.isOn !== false : it.obj.openState ?? '')
-        : '';
-      const key = `${it ? `${it.kind}:${it.obj.id || it.obj.item?.uid || it.obj.uid || ''}:${itState}` : ''}|${st ? `${st.kind}:${st.obj.key || ''}` : ''}`;
-      if (key !== this._lastPromptKey) {
-        this._lastPromptKey = key;
-        this.onInteractPrompt(ctx);
       }
     }
   }

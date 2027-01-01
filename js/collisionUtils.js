@@ -120,9 +120,10 @@ export function pushCircleFromEnvironment(x, z, radius, wallColliders, boxCollid
     if (door.pivots && !(door.isPocket && door.progress >= 0.96)) {
       for (const p of door.pivots) {
         if (!p.leafW || !p.group) continue;
-        const ax = p.group.position.x;
-        const az = p.group.position.z;
         const th = p.group.rotation.y;
+        const lz = p.leafZOffset || 0;
+        const ax = p.group.position.x + Math.sin(th) * lz;
+        const az = p.group.position.z + Math.cos(th) * lz;
         const bx = ax + Math.cos(th) * (p.dirSign || 1) * p.leafW;
         const bz = az - Math.sin(th) * (p.dirSign || 1) * p.leafW;
         const res = pushCircleFromSegment(px, pz, radius, ax, az, bx, bz, 0.025);

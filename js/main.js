@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { AerialViewController } from './aerialView.js';
 import { buildApartment } from './apartmentBuilder.js';
 import { AutoTour } from './autoTour.js';
 import { resolveAllActorCollisions } from './collisionUtils.js';
 import { DogAgent } from './dogAgent.js';
-import { EYE_HEIGHT, getRoomAt, getRoomMeasurements } from './floorplan.js';
+import { EYE_HEIGHT, getFloorElevation, getRoomAt, getRoomMeasurements } from './floorplan.js';
 import { FurnitureManager } from './furnitureManager.js';
 import { Minimap } from './minimap.js';
 import { Planner2D } from './planner2D.js';
@@ -22,6 +23,14 @@ const minimapPanel = document.getElementById('minimap-panel');
 const minimapCanvas = document.getElementById('minimap-canvas');
 
 const btnFurnish2D = document.getElementById('btn-furnish-2d');
+const btnAerial3D = document.getElementById('btn-aerial-3d');
+const btnCompactAerial = document.getElementById('btn-compact-aerial');
+const aerialBarEl = document.getElementById('aerial-bar');
+const btnAerialDollhouse = document.getElementById('btn-aerial-dollhouse');
+const btnAerialTopdown = document.getElementById('btn-aerial-topdown');
+const btnAerialRotate = document.getElementById('btn-aerial-rotate');
+const btnAerialReset = document.getElementById('btn-aerial-reset');
+const btnAerialExit = document.getElementById('btn-aerial-exit');
 const btnShoppingList = document.getElementById('btn-shopping-list');
 const btnPlannerShopping = document.getElementById('btn-planner-shopping');
 const btnAutoTour = document.getElementById('btn-auto-tour');
@@ -140,11 +149,11 @@ const envMaps = {};
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xcde0f0);
-scene.fog = new THREE.Fog(0xdce8f2, 34, 118);
+scene.fog = new THREE.Fog(0xdce8f2, 42, 155);
 scene.environment = envMaps.day;
 scene.environmentIntensity = 0.78;
 
-const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.08, 180);
+const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.08, 240);
 camera.position.set(7.02, EYE_HEIGHT, -10.80);
 scene.add(camera);
 
@@ -334,6 +343,7 @@ let spotDimmerLevel = 1.0; // 0..1 for the 4 rows of 3 built-in ceiling spotligh
 let lastNonZeroSpotDimmer = 0.75;
 let furnitureManager = null;
 let vacuumAgent = null;
+let aerialView = null;
 
 function countActivePlacedLamps() {
   if (!furnitureManager) return 0;
@@ -389,7 +399,7 @@ function applyApartmentLights() {
     }
   }
 
-  const flashlightOn = currentLightingMode === 'night' && !anyOn;
+  const flashlightOn = currentLightingMode === 'night' && !anyOn && !(aerialView && aerialView.active);
   flashlightSpot.visible = flashlightOn;
   flashlightSpill.visible = flashlightOn;
   flashlightBeamMesh.visible = flashlightOn;
@@ -714,15 +724,146 @@ autoTour.onStep = (x, z) => soundEngine.playStep(x, z, true);
 autoTour.onStateChange = (active) => {
   btnAutoTour.classList.toggle('active', active);
   btnAutoTour.textContent = active ? 'Auto Tour: On' : 'Auto Tour';
-  if (active) controller.exitSeatInstant();
-  else controller.resolveCollisions();
+  if (active) {
+    if (aerialView && aerialView.active) setAerialMode(false);
+    controller.exitSeatInstant();
+  } else {
+    controller.resolveCollisions();
+  }
 };
 btnAutoTour.addEventListener('click', () => autoTour.toggle());
 autoTour.start();
 
+// --- Aerial 3D Dollhouse & Top-Down View (ceiling hidden) ---
+let aerialSavedWalkState = {
+  x: camera.position.x,
+  y: camera.position.y,
+  z: camera.position.z,
+  yaw: controller.yaw,
+  pitch: controller.pitch,
+};
+
+function updateAerialPresetButtons(preset) {
+  if (btnAerialDollhouse) btnAerialDollhouse.classList.toggle('active', preset !== 'topdown');
+  if (btnAerialTopdown) btnAerialTopdown.classList.toggle('active', preset === 'topdown');
+  if (aerialView && aerialView.active) {
+    roomNameEl.textContent = preset === 'topdown' ? 'AERIAL 3D · TOP-DOWN' : 'AERIAL 3D · DOLLHOUSE';
+  }
+}
+
+aerialView = new AerialViewController({
+  camera,
+  domElement: canvas,
+  onPresetChange: (preset) => updateAerialPresetButtons(preset),
+  onDropToWalk: (wx, wz, room) => {
+    setAerialMode(false, 'dollhouse', { x: wx, z: wz, room });
+  },
+});
+
+function setAerialMode(active, preset = 'dollhouse', dropWalk = null) {
+  if (!aerialView) return;
+  if (active === aerialView.active) {
+    if (active) {
+      if (preset === 'topdown') aerialView.snapTopDown();
+      else aerialView.snapDollhouse();
+    }
+    return;
+  }
+
+  if (active) {
+    if (autoTour.active) autoTour.stop();
+    if (planner.isOpen) planner.close();
+    setHudMenuOpen(false);
+    deactivateMouseLook();
+    controller.exitSeatInstant();
+
+    aerialSavedWalkState = {
+      x: camera.position.x,
+      y: camera.position.y,
+      z: camera.position.z,
+      yaw: controller.yaw,
+      pitch: controller.pitch,
+    };
+
+    controller.setEnabled(false);
+    if (apartment.ceilingGroup) apartment.ceilingGroup.visible = false;
+    if (scene.fog) {
+      scene.fog.near = 68;
+      scene.fog.far = 220;
+    }
+
+    aerialView.enter(preset);
+    document.body.classList.add('aerial-mode');
+    if (aerialBarEl) aerialBarEl.classList.remove('hidden');
+    if (btnAerial3D) {
+      btnAerial3D.classList.add('active');
+      btnAerial3D.textContent = 'Aerial 3D: On';
+    }
+    if (btnCompactAerial) btnCompactAerial.classList.add('active');
+    updateAerialPresetButtons(aerialView.getActivePreset());
+    applyApartmentLights();
+  } else {
+    aerialView.exit();
+    if (apartment.ceilingGroup) apartment.ceilingGroup.visible = true;
+    if (scene.fog) {
+      scene.fog.near = 42;
+      scene.fog.far = 155;
+    }
+
+    document.body.classList.remove('aerial-mode');
+    if (aerialBarEl) aerialBarEl.classList.add('hidden');
+    if (btnAerial3D) {
+      btnAerial3D.classList.remove('active');
+      btnAerial3D.textContent = 'Aerial 3D';
+    }
+    if (btnCompactAerial) btnCompactAerial.classList.remove('active');
+
+    if (dropWalk) {
+      const yaw = dropWalk.room?.spawnYaw ?? aerialSavedWalkState.yaw;
+      controller.teleport(dropWalk.x, dropWalk.z, yaw);
+      camera.position.y = getFloorElevation(dropWalk.x, dropWalk.z) + EYE_HEIGHT;
+      controller.pitch = 0;
+      controller.applyRotation();
+    } else {
+      camera.position.set(aerialSavedWalkState.x, aerialSavedWalkState.y, aerialSavedWalkState.z);
+      controller.yaw = aerialSavedWalkState.yaw;
+      controller.pitch = aerialSavedWalkState.pitch;
+      controller.applyRotation();
+    }
+
+    controller.setEnabled(!planner.isOpen);
+    controller.resolveCollisions();
+    if (isTouchDevice && !planner.isOpen) touchControlsEl.classList.remove('hidden');
+    lastRoomId = '';
+    updateRoomBadge(getRoomAt(camera.position.x, camera.position.z));
+    applyApartmentLights();
+  }
+}
+
+function toggleAerialMode() {
+  setAerialMode(!(aerialView && aerialView.active));
+}
+
+if (btnAerial3D) btnAerial3D.addEventListener('click', toggleAerialMode);
+if (btnCompactAerial) btnCompactAerial.addEventListener('click', toggleAerialMode);
+if (btnAerialDollhouse) btnAerialDollhouse.addEventListener('click', () => aerialView.snapDollhouse());
+if (btnAerialTopdown) btnAerialTopdown.addEventListener('click', () => aerialView.snapTopDown());
+if (btnAerialRotate) btnAerialRotate.addEventListener('click', () => aerialView.rotateBy(Math.PI / 2));
+if (btnAerialReset) {
+  btnAerialReset.addEventListener('click', () => {
+    if (aerialView.getActivePreset() === 'topdown') aerialView.snapTopDown();
+    else aerialView.snapDollhouse();
+  });
+}
+if (btnAerialExit) btnAerialExit.addEventListener('click', () => setAerialMode(false));
+
 // --- Minimap ---
 const minimap = new Minimap(minimapCanvas, (room) => {
   autoTour.stop();
+  if (aerialView && aerialView.active) {
+    aerialView.focusPoint(room.spawnPos[0], room.spawnPos[1], 11.5);
+    return;
+  }
   controller.teleport(room.spawnPos[0], room.spawnPos[1], room.spawnYaw);
 });
 
@@ -738,19 +879,29 @@ const planner = new Planner2D({
   inspectorEl: document.getElementById('planner-inspector'),
   snapBtnEl: document.getElementById('btn-planner-snap'),
   itemCountEl: document.getElementById('planner-item-count'),
-  getPlayerState: () => ({
-    x: camera.position.x,
-    z: camera.position.z,
-    yaw: controller.yaw,
-  }),
+  getPlayerState: () =>
+    aerialView && aerialView.active
+      ? { x: aerialSavedWalkState.x, z: aerialSavedWalkState.z, yaw: aerialSavedWalkState.yaw }
+      : { x: camera.position.x, z: camera.position.z, yaw: controller.yaw },
   onMovePlayer: (x, z) => {
-    controller.teleport(x, z, controller.yaw);
+    if (aerialView && aerialView.active) {
+      aerialSavedWalkState.x = x;
+      aerialSavedWalkState.z = z;
+      aerialSavedWalkState.y = getFloorElevation(x, z) + EYE_HEIGHT;
+      aerialView.focusPoint(x, z, aerialView.targetDistance);
+    } else {
+      controller.teleport(x, z, controller.yaw);
+    }
   },
   onTapeUpdate: (info) => updatePlannerTapeUI(info),
   onExitTo3D: () => {
-    controller.setEnabled(true);
-    controller.resolveCollisions();
-    if (isTouchDevice) touchControlsEl.classList.remove('hidden');
+    if (aerialView && aerialView.active) {
+      controller.setEnabled(false);
+    } else {
+      controller.setEnabled(true);
+      controller.resolveCollisions();
+      if (isTouchDevice) touchControlsEl.classList.remove('hidden');
+    }
   },
 });
 
@@ -1019,8 +1170,9 @@ function formatInteractText(target) {
   if (target.kind === 'door') {
     const door = target.obj;
     if (door.isPocket) return `Press <kbd>E</kbd> to ${door.openState > 0 ? 'close' : 'open'} ${door.label}`;
+    const maxState = door.maxState ?? 2;
     if (door.openState === 0) return `Press <kbd>E</kbd> to open ${door.label} (90&deg;)`;
-    if (door.openState === 1) return `Press <kbd>E</kbd> to open ${door.label} fully (170&deg;)`;
+    if (door.openState === 1 && maxState >= 2) return `Press <kbd>E</kbd> to open ${door.label} wide (${door.maxOpenDeg || 170}&deg;)`;
     return `Press <kbd>E</kbd> to close ${door.label}`;
   }
   return '';
@@ -1046,7 +1198,13 @@ controller.onInteractPrompt = (ctx) => {
       touchBtnInteract.disabled = false;
       if (interactTarget.kind === 'door') {
         const d = interactTarget.obj;
-        touchBtnInteract.textContent = d.openState === 0 ? 'Open Door' : d.openState === 1 && !d.isPocket ? 'Open 170°' : 'Close Door';
+        const maxState = d.maxState ?? (d.isPocket ? 1 : 2);
+        touchBtnInteract.textContent =
+          d.openState === 0
+            ? 'Open Door'
+            : d.openState === 1 && maxState >= 2
+              ? `Open ${d.maxOpenDeg || 170}°`
+              : 'Close Door';
       } else if (interactTarget.kind === 'cabinet') {
         touchBtnInteract.textContent = interactTarget.obj.openState > 0 ? 'Close' : 'Open';
       } else if (interactTarget.kind === 'lamp') {
@@ -1106,7 +1264,7 @@ function deactivateMouseLook() {
 }
 
 function togglePointerLock() {
-  if (planner.isOpen) return;
+  if (planner.isOpen || (aerialView && aerialView.active)) return;
   if (document.pointerLockElement === canvas || controller.mouseLookActive) {
     deactivateMouseLook();
     return;
@@ -1374,6 +1532,11 @@ btnMinimap.addEventListener('click', toggleMinimap);
 
 btnReset.addEventListener('click', () => {
   autoTour.stop();
+  if (aerialView && aerialView.active) {
+    if (aerialView.getActivePreset() === 'topdown') aerialView.snapTopDown();
+    else aerialView.snapDollhouse();
+    return;
+  }
   controller.resetToEntrance();
 });
 
@@ -1465,12 +1628,21 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (planner.isOpen) return;
+  if (e.code === 'KeyQ') {
+    e.preventDefault();
+    toggleAerialMode();
+    return;
+  }
   if (e.code === 'KeyZ') {
     toggleCleanView();
     return;
   }
   if (e.code === 'Escape' && document.body.classList.contains('clean-view')) {
     setCleanView(false);
+    return;
+  }
+  if (e.code === 'Escape' && aerialView && aerialView.active) {
+    setAerialMode(false);
     return;
   }
   if (e.code === 'KeyT') {
@@ -1504,7 +1676,12 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') toggleMinimap();
   if (e.code === 'KeyR') {
     autoTour.stop();
-    controller.resetToEntrance();
+    if (aerialView && aerialView.active) {
+      if (aerialView.getActivePreset() === 'topdown') aerialView.snapTopDown();
+      else aerialView.snapDollhouse();
+    } else {
+      controller.resetToEntrance();
+    }
   }
   if (e.code === 'KeyL') {
     autoTour.stop();
@@ -1548,6 +1725,8 @@ function animate(now) {
     return;
   }
 
+  const inAerial = Boolean(aerialView && aerialView.active);
+
   actorCollidersBuf.length = 0;
   for (const r of residents) {
     if (r.enabled) actorCollidersBuf.push({ x: r.pos.x, z: r.pos.z, radius: 0.28 });
@@ -1559,7 +1738,12 @@ function animate(now) {
     if (t.enabled) actorCollidersBuf.push({ x: t.pos.x, z: t.pos.z, radius: 0.22 });
   }
   controller.setActorColliders(actorCollidersBuf);
-  controller.update(dt);
+  if (inAerial) {
+    aerialView.update(dt);
+    controller.updateDoorsAndCabinets(dt);
+  } else {
+    controller.update(dt);
+  }
 
   tvPlayer.update(dt);
   for (const light of furnitureManager.tvLights) {
@@ -1569,7 +1753,9 @@ function animate(now) {
   autoTour.update(dt);
 
   blockersBuf.length = 0;
-  blockersBuf.push({ ref: null, x: camera.position.x, z: camera.position.z, radius: 0.22 });
+  if (!inAerial) {
+    blockersBuf.push({ ref: null, x: camera.position.x, z: camera.position.z, radius: 0.22 });
+  }
   for (const r of residents) {
     if (r.enabled) blockersBuf.push({ ref: r, x: r.pos.x, z: r.pos.z, radius: 0.28 });
   }
@@ -1612,16 +1798,23 @@ function animate(now) {
     apartment.boxColliders,
     furnitureManager.obbColliders,
     apartment.interactiveDoors,
-    camera.position,
+    inAerial ? null : camera.position,
     toddlers
   );
 
-  const room = getRoomAt(camera.position.x, camera.position.z);
-  const roomId = room ? room.id : 'outside';
+  const playerMapX = inAerial ? aerialSavedWalkState.x : camera.position.x;
+  const playerMapZ = inAerial ? aerialSavedWalkState.z : camera.position.z;
+  const playerMapYaw = inAerial ? aerialSavedWalkState.yaw : controller.yaw;
+  const room = getRoomAt(playerMapX, playerMapZ);
+  const roomId = inAerial ? `aerial:${aerialView.getActivePreset()}` : (room ? room.id : 'outside');
   const roomChanged = roomId !== lastRoomId;
   if (roomChanged) {
     lastRoomId = roomId;
-    updateRoomBadge(room);
+    if (inAerial) {
+      updateAerialPresetButtons(aerialView.getActivePreset());
+    } else {
+      updateRoomBadge(room);
+    }
   }
 
   minimapAccum += dt;
@@ -1647,10 +1840,10 @@ function animate(now) {
       if (m) toddlerMarkersBuf.push(m);
     }
     minimap.render(
-      camera.position.x,
-      camera.position.z,
-      controller.yaw,
-      room ? room.id : null,
+      playerMapX,
+      playerMapZ,
+      playerMapYaw,
+      inAerial ? null : (room ? room.id : null),
       furnitureManager.items,
       apartment.interactiveDoors,
       residentMarkersBuf,

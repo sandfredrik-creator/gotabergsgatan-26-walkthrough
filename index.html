@@ -30,11 +30,13 @@
         <span id="flashlight-pill" class="scale-pill flashlight-pill hidden" title="Active automatically in Night mode when all ceiling lights, spotlights &amp; lamps are off (Press H to toggle lights)">Flashlight: On</span>
         <span id="tape-pill" class="scale-pill tape-pill hidden" title="Tape Measure active — click two points to measure (Esc or Y to exit)">Tape: Click point 1</span>
         <button id="btn-compact-furnish" class="hud-btn primary compact-only" type="button">Furnish</button>
+        <button id="btn-compact-aerial" class="hud-btn compact-only" type="button">Aerial 3D</button>
         <button id="btn-compact-map" class="hud-btn compact-only" type="button">Map</button>
         <button id="btn-hud-menu" class="hud-btn compact-only" type="button" aria-expanded="false">Controls &#9662;</button>
       </div>
       <div class="toggles-row">
         <button id="btn-furnish-2d" class="hud-btn primary" title="Open 2D Mio &amp; IKEA Furniture Planner (F)">Furnish (2D)</button>
+        <button id="btn-aerial-3d" class="hud-btn" title="Toggle ceiling-off Aerial 3D Dollhouse &amp; Top-Down view (Q)">Aerial 3D</button>
         <button id="btn-shopping-list" class="hud-btn" title="Toggle Shopping List with prices (C)">Shopping List</button>
         <button id="btn-auto-tour" class="hud-btn" title="Toggle guided Auto Tour around the apartment (T)">Auto Tour</button>
         <div id="people-stepper" class="hud-stepper active" title="Select how many people are in the apartment (0-99, Shift+Click for +/-10; P toggles 0/N)">
@@ -86,6 +88,18 @@
 
     <button id="btn-show-hud" class="hud-btn hidden" title="Show HUD controls (Z)">Show HUD (Z)</button>
 
+    <!-- Floating Aerial 3D Dollhouse / Top-Down Controls -->
+    <div id="aerial-bar" class="aerial-bar hidden" role="toolbar" aria-label="Aerial 3D Controls">
+      <div class="hud-stepper" title="Switch between angled Dollhouse orbit and straight Top-Down plan view">
+        <button id="btn-aerial-dollhouse" class="seg-btn active" type="button">Dollhouse</button>
+        <button id="btn-aerial-topdown" class="seg-btn" type="button">Top-Down</button>
+      </div>
+      <button id="btn-aerial-rotate" class="hud-btn" type="button" title="Rotate aerial view 90 degrees">Rotate 90&deg;</button>
+      <button id="btn-aerial-reset" class="hud-btn" type="button" title="Fit entire apartment in view">Fit View</button>
+      <button id="btn-aerial-exit" class="hud-btn success" type="button" title="Return to eye-level 3D walkthrough (Q / Esc)">Walk in 3D</button>
+      <span class="aerial-hint">Drag: Orbit &middot; Right-drag / Shift+drag: Pan &middot; Scroll: Zoom &middot; Double-click room: Walk</span>
+    </div>
+
     <!-- Bottom-Left Floorplan Minimap -->
     <aside id="minimap-panel">
       <div class="minimap-header">
@@ -104,6 +118,7 @@
       <span><kbd>E</kbd> Door / Lamp / Cupboard</span>
       <span><kbd>S</kbd> Sit / Stand</span>
       <span><kbd>F</kbd> Furnish (2D)</span>
+      <span><kbd>Q</kbd> Aerial 3D</span>
       <span><kbd>C</kbd> Shopping List</span>
       <span><kbd>T</kbd> Auto Tour</span>
       <span><kbd>P</kbd> People</span>
