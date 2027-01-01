@@ -324,8 +324,8 @@ export const WALLS = [
         end: 7.53,
         sill: 0,
         top: DOOR_HEIGHT,
-        hinge: 'start',
-        swingDir: -1, // swings down (+Z) into VARDAGSRUM L
+        hinge: 'end',
+        swingDir: -1, // swings down (+Z) into VARDAGSRUM L, hinged on right corner jamb
         initialOpen: true,
       },
     ],
