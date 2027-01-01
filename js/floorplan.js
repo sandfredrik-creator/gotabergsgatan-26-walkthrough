@@ -17,6 +17,8 @@ export const WALL_INT = 0.14;
 export const WALL_THIN = 0.10;
 
 export const DOOR_HEIGHT = 2.40;
+export const DOOR_JAMB_WIDTH = 0.055;
+export const DOOR_LEAF_THICK = 0.044;
 export const WINDOW_SILL = 0.85;
 export const WINDOW_TOP = 2.85;
 export const KITCHEN_FLOOR_ELEVATION = 0.04; // KÖK floor sits 4 cm higher than adjacent rooms
@@ -86,6 +88,7 @@ export const WALLS = [
         doubleDoor: true,
         glazed: true,
         swingDir: -1, // swings inward (+X) into KÖK
+        maxOpenDeg: [170, 150],
         initialOpen: false,
       },
     ],
@@ -140,6 +143,7 @@ export const WALLS = [
         glazed: false,
         hinge: 'end',
         swingDir: -1, // swings inward (South-West) into ENTRÉ
+        maxOpenDeg: 148,
         initialOpen: false,
       },
     ],
@@ -326,6 +330,7 @@ export const WALLS = [
         top: DOOR_HEIGHT,
         hinge: 'end',
         swingDir: -1, // swings down (+Z) into VARDAGSRUM L, hinged on right corner jamb
+        maxOpenDeg: 94,
         initialOpen: true,
       },
     ],
@@ -350,6 +355,7 @@ export const WALLS = [
         top: DOOR_HEIGHT,
         doubleDoor: true,
         swingDir: -1, // swings right (+X) into VARDAGSRUM R
+        maxOpenDeg: 170,
         initialOpen: true,
       },
       // Door from HALL to VARDAGSRUM R
@@ -363,6 +369,7 @@ export const WALLS = [
         top: DOOR_HEIGHT,
         hinge: 'end',
         swingDir: -1, // swings right (+X) into VARDAGSRUM R
+        maxOpenDeg: 96,
         initialOpen: true,
       },
     ],
@@ -405,7 +412,8 @@ export const WALLS = [
         sill: 0,
         top: DOOR_HEIGHT,
         hinge: 'end',
-        swingDir: 1, // swings inward (+X) into WC
+        swingDir: -1, // swings outward (-X) into HALL so compact WC fixtures stay unobstructed
+        maxOpenDeg: 140,
         initialOpen: true,
       },
     ],
@@ -439,6 +447,7 @@ export const WALLS = [
         top: DOOR_HEIGHT,
         hinge: 'end',
         swingDir: 1, // swings into VARDAGSRUM R (-X)
+        maxOpenDeg: 170,
         initialOpen: true,
       },
     ],
@@ -462,6 +471,7 @@ export const WALLS = [
         top: DOOR_HEIGHT,
         hinge: 'start',
         swingDir: 1, // swings into SOVRUM L (-Z)
+        maxOpenDeg: 135,
         initialOpen: true,
       },
       {
@@ -474,6 +484,7 @@ export const WALLS = [
         top: DOOR_HEIGHT,
         hinge: 'end',
         swingDir: 1, // swings up-left (-Z) into SOVRUM R
+        maxOpenDeg: 112,
         initialOpen: true,
       },
     ],
@@ -507,6 +518,7 @@ export const WALLS = [
         top: DOOR_HEIGHT,
         hinge: 'end',
         swingDir: -1, // swings inward (+X) into WC/D
+        maxOpenDeg: 95,
         initialOpen: true,
       },
     ],
@@ -543,8 +555,8 @@ export const FIXTURES = [
   { id: 'hall-niche', type: 'coat_rack', x: 9.69, z: -7.32, w: 0.60, d: 0.42, h: 2.00, label: '' },
 
   // --- WC (Guest half-bath) ---
-  { id: 'wc-toilet', type: 'toilet', x: 11.18, z: -9.06, w: 0.64, d: 0.44, h: 0.80, facing: '-X' },
-  { id: 'wc-sink', type: 'vanity', x: 11.21, z: -8.40, w: 0.48, d: 0.38, h: 0.86, facing: '-Z' },
+  { id: 'wc-toilet', type: 'toilet', x: 11.33, z: -9.06, w: 0.64, d: 0.44, h: 0.80, facing: '-X' },
+  { id: 'wc-sink', type: 'vanity', x: 11.25, z: -8.37, w: 0.48, d: 0.38, h: 0.86, facing: '-Z' },
 
   // --- VARDAGSRUM L (SE corner): Open fireplace (öppen spis) angled 45° towards the room ---
   {
@@ -567,7 +579,7 @@ export const FIXTURES = [
   { id: 'pas-g5', type: 'wardrobe', x: 16.935, z: -0.60, w: 0.785, d: 0.60, h: 2.35, label: 'G', doorFace: '-Z' },
 
   // --- WC/D (Full Bathroom) ---
-  { id: 'wcd-sink', type: 'vanity', x: 18.11, z: -1.93, w: 0.84, d: 0.48, h: 0.86, facing: '+Z' },
+  { id: 'wcd-sink', type: 'vanity', x: 18.88, z: -1.95, w: 0.84, d: 0.46, h: 0.86, facing: '+Z' },
   { id: 'wcd-toilet', type: 'toilet', x: 18.45, z: -0.76, w: 0.44, d: 0.68, h: 0.80, facing: '-Z' },
   { id: 'wcd-shower', type: 'shower', x: 19.40, z: -1.12, w: 0.96, d: 1.08, h: 2.15, label: 'D' },
 ];

@@ -1,5 +1,6 @@
 import {
   BALCONY,
+  DOOR_JAMB_WIDTH,
   FIXTURES,
   ROOMS,
   WALLS,
@@ -379,19 +380,26 @@ export class Minimap {
           ? doorProgressMap.get(op.id)
           : (op.initialOpen ? 1 : 0);
         if (op.pocketDoor) {
-          const halfW = (op.end - op.start - 0.08) / 2;
-          const slide = Math.max(0, Math.min(1, prog)) * (halfW - 0.04);
-          drawSeg(op.start + 0.04 - slide, op.start + 0.04 + halfW - slide, '#94a3b8', Math.max(1.2, solidWidth * 0.35));
-          drawSeg(op.end - 0.04 - halfW + slide, op.end - 0.04 + slide, '#94a3b8', Math.max(1.2, solidWidth * 0.35));
+          const halfW = (op.end - op.start - DOOR_JAMB_WIDTH * 2) / 2;
+          const slide = Math.max(0, Math.min(1, prog)) * (halfW - 0.035);
+          drawSeg(op.start + DOOR_JAMB_WIDTH - slide, op.start + DOOR_JAMB_WIDTH + halfW - slide, '#94a3b8', Math.max(1.2, solidWidth * 0.35));
+          drawSeg(op.end - DOOR_JAMB_WIDTH - halfW + slide, op.end - DOOR_JAMB_WIDTH + slide, '#94a3b8', Math.max(1.2, solidWidth * 0.35));
         } else {
           const baseAngle = Math.atan2(-uz, ux);
-          const drawSwing = (sHinge, leafLen, dirSign, a90, a170) => {
-            const hx = x1 + ux * sHinge;
-            const hz = z1 + uz * sHinge;
+          const swingSide = -(op.swingDir || 1);
+          const jambOffset = swingSide * (wall.thickness / 2 + 0.010);
+          const offX = -uz * jambOffset;
+          const offZ = ux * jambOffset;
+          const maxDegL = Array.isArray(op.maxOpenDeg) ? op.maxOpenDeg[0] : (op.maxOpenDeg ?? 170);
+          const maxDegR = Array.isArray(op.maxOpenDeg) ? op.maxOpenDeg[1] : (op.maxOpenDeg ?? 170);
+
+          const drawSwing = (sHinge, leafLen, dirSign, a90, aMax) => {
+            const hx = x1 + ux * sHinge + offX;
+            const hz = z1 + uz * sHinge + offZ;
             const [chx, chy] = this.toCanvas(hx, hz);
             const r = leafLen * this.scale;
             const closedWorldAngle = Math.atan2(dirSign * uz, dirSign * ux);
-            const delta = prog <= 1 ? a90 * prog : a90 + (a170 - a90) * (prog - 1);
+            const delta = prog <= 1 ? a90 * prog : a90 + (aMax - a90) * (prog - 1);
             const curAngle = baseAngle + delta;
             const curWorldAngle = Math.atan2(-dirSign * Math.sin(curAngle), dirSign * Math.cos(curAngle));
 
@@ -414,20 +422,21 @@ export class Minimap {
             ctx.stroke();
           };
 
-          const wClear = op.end - op.start - 0.08;
+          const wClear = op.end - op.start - DOOR_JAMB_WIDTH * 2;
           if (op.doubleDoor) {
-            const halfW = wClear / 2;
+            const halfW = wClear / 2 - 0.002;
             const a90 = op.swingDir * (Math.PI * 0.5);
-            const a170 = op.swingDir * ((Math.PI * 170) / 180);
-            drawSwing(op.start + 0.04, halfW, 1, a90, a170);
-            drawSwing(op.end - 0.04, halfW, -1, -a90, -a170);
+            const aMaxL = op.swingDir * ((Math.PI * maxDegL) / 180);
+            const aMaxR = op.swingDir * ((Math.PI * maxDegR) / 180);
+            drawSwing(op.start + DOOR_JAMB_WIDTH, halfW, 1, a90, aMaxL);
+            drawSwing(op.end - DOOR_JAMB_WIDTH, halfW, -1, -a90, -aMaxR);
           } else {
             const useStart = op.hinge !== 'end';
-            const sHinge = useStart ? op.start + 0.04 : op.end - 0.04;
+            const sHinge = useStart ? op.start + DOOR_JAMB_WIDTH : op.end - DOOR_JAMB_WIDTH;
             const dirSign = useStart ? 1 : -1;
             const a90 = op.swingDir * (Math.PI * 0.5) * dirSign;
-            const a170 = op.swingDir * ((Math.PI * 170) / 180) * dirSign;
-            drawSwing(sHinge, wClear, dirSign, a90, a170);
+            const aMax = op.swingDir * ((Math.PI * maxDegL) / 180) * dirSign;
+            drawSwing(sHinge, wClear - 0.004, dirSign, a90, aMax);
           }
         }
       }

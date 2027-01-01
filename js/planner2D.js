@@ -1,5 +1,6 @@
 import {
   BALCONY,
+  DOOR_JAMB_WIDTH,
   FIXTURES,
   GRID_STEP,
   ROOMS,
@@ -1332,8 +1333,12 @@ export class Planner2D {
             drawSeg(op.end - 0.08, op.end + 0.55, '#94a3b8', Math.max(1.5, solidW * 0.32));
           } else {
             const baseAngle = Math.atan2(-uz, ux);
+            const swingSide = -(op.swingDir || 1);
+            const jambOffset = swingSide * (wall.thickness / 2 + 0.010);
+            const offX = -uz * jambOffset;
+            const offZ = ux * jambOffset;
             const drawSwing = (sHinge, leafLen, dirSign, openDelta) => {
-              const [chx, chy] = this.worldToScreen(x1 + ux * sHinge, z1 + uz * sHinge);
+              const [chx, chy] = this.worldToScreen(x1 + ux * sHinge + offX, z1 + uz * sHinge + offZ);
               const r = leafLen * scale;
               const closedWorldAngle = Math.atan2(dirSign * uz, dirSign * ux);
               const openAngle = baseAngle + openDelta;
@@ -1354,17 +1359,17 @@ export class Planner2D {
               ctx.stroke();
             };
 
-            const wClear = op.end - op.start - 0.08;
+            const wClear = op.end - op.start - DOOR_JAMB_WIDTH * 2;
             if (op.doubleDoor) {
-              const halfW = wClear / 2;
-              const openA = op.swingDir * (Math.PI * 0.45);
-              drawSwing(op.start + 0.04, halfW, 1, openA);
-              drawSwing(op.end - 0.04, halfW, -1, -openA);
+              const halfW = wClear / 2 - 0.002;
+              const openA = op.swingDir * (Math.PI * 0.5);
+              drawSwing(op.start + DOOR_JAMB_WIDTH, halfW, 1, openA);
+              drawSwing(op.end - DOOR_JAMB_WIDTH, halfW, -1, -openA);
             } else {
               const useStart = op.hinge !== 'end';
-              const sHinge = useStart ? op.start + 0.04 : op.end - 0.04;
+              const sHinge = useStart ? op.start + DOOR_JAMB_WIDTH : op.end - DOOR_JAMB_WIDTH;
               const dirSign = useStart ? 1 : -1;
-              drawSwing(sHinge, wClear, dirSign, op.swingDir * (Math.PI * 0.46) * dirSign);
+              drawSwing(sHinge, wClear - 0.004, dirSign, op.swingDir * (Math.PI * 0.5) * dirSign);
             }
           }
         }
